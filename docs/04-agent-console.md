@@ -4,7 +4,7 @@ The Agent Console is a password-protected page in the deployed app (`/console`) 
 
 1. **lists every agent** in `.claude/agents/` with its name, model and personality;
 2. lets the user **chat with any agent**; the Claude API is called **only from a Netlify Function**, with the key in an environment variable;
-3. lets an agent **propose code changes**, which are committed to GitHub **only after the user clicks Approve**; the push to `main` triggers a Netlify redeploy.
+3. lets an agent **propose code changes**, which are committed to GitHub **only after the user clicks Approve**; the push to `main` triggers a Netlify redeploy. Several reviewed proposals can be approved together as one commit and one deploy ([D-006](decisions.md#d-006--one-approve-can-combine-several-proposals-into-one-commit-and-one-deploy)).
 
 ## 1. Agent definitions
 
@@ -51,10 +51,14 @@ POST /api/agent-chat (SSE) ────▶  require session, budget check ──
         ◀── text deltas streamed                                        (stream: true)
         ◀── event: proposal {id, files, summary}   (Claude called propose_change tool;
                                                      function validated it and saved it to Blobs)
+GET  /api/proposals ───────────▶  require session → pending proposals,
+                                  review verdicts, "deploys N/20"
 POST /api/proposal-approve ────▶  require session + CSRF header,
-     {proposalId}                 reload proposal from Blobs,
-                                  re-validate allow-list ─────────────▶ GitHub REST API
-                                  commit to main ◀───────────────────── new commit SHA
+     {proposalIds[], ...}         deploy-limit check (D-007),
+                                  reload every proposal from Blobs,
+                                  check security + QA PASS on each,
+                                  re-validate all ────────────────────▶ GitHub REST API
+                                  one commit to main ◀───────────────── new commit SHA
                                                                          │ push to main
                                                                          ▼
                                                                 Netlify builds + deploys
@@ -168,23 +172,39 @@ The browser reads the response with `fetch` plus a `ReadableStream` reader (`Eve
 
 ## 4. Approve → commit → redeploy
 
-1. The UI shows each proposed file as a **diff** against the current file, fetched through a session-protected function that reads it from GitHub, plus the agent's summary. Buttons: **Approve & commit**, **Reject**.
-2. `POST /api/proposal-approve {proposalId}`:
+1. The UI lists pending proposals (`GET /api/proposals`) and shows each proposed file as a **diff** against the current file, fetched through a session-protected function that reads it from GitHub, plus the agent's summary. The leader selects one or more proposals ([D-006](decisions.md#d-006--one-approve-can-combine-several-proposals-into-one-commit-and-one-deploy)). Buttons: **Approve & commit**, **Reject**. The header shows **"deploys N/20"** ([D-007](decisions.md#d-007--monthly-production-deploy-limit-warn-at-14-stop-at-20)).
+   - **Approve stays disabled** until `security-expert` and `qa-engineer` have both recorded **PASS** for every selected proposal, and while two selected proposals change the same file.
+   - Verdicts are stored on the proposal record in Blobs and written **only server-side**: `agent-chat` gives those two agents a `record_review` tool (`{proposalId, verdict: "PASS" | "FAIL", notes}`) and saves the result. The browser can't set a verdict. (Architect proposal, awaiting leader confirmation.)
+2. `POST /api/proposal-approve {proposalIds: [...], acknowledgeWarning?, override?}`:
    - requires the session cookie **and** a custom header (`X-CC-CSRF` with the token from login), and checks that `Origin` is the site origin;
-   - loads the proposal **from Blobs** (never from the request body, so the browser cannot change approved content) and checks that its status is `pending` and it is younger than 24 hours;
-   - **re-runs the allow-list validation**;
-   - commits all files as **one atomic commit** using the Git Data API:
+   - **deploy-limit check (D-007)** against the monthly counter (see below): from 14 the request must carry `acknowledgeWarning: true`; at 20 it is refused unless `override` carries the re-entered console password and the typed confirmation;
+   - loads **every** proposal **from Blobs** (never from the request body, so the browser cannot change approved content) and checks that each is `pending` and younger than 24 hours;
+   - checks **server-side** that each proposal has a recorded PASS from both `security-expert` and `qa-engineer` (it doesn't trust the button state);
+   - refuses the batch if two proposals touch the same path; they must first be merged into one reviewed proposal;
+   - **re-validates each proposal**: allow-list and deny-list (§5, D-005), size limits, secret patterns, and that it still applies to the current `main` (every file it updates or deletes is unchanged since the diff was shown, and every file it creates still doesn't exist);
+   - **all-or-nothing:** if any check fails for any proposal, nothing is committed and the response names the failing proposal and rule (generic wording, no upstream bodies);
+   - commits all files of all proposals as **one atomic commit** using the Git Data API:
      1. `GET /repos/{o}/{r}/git/ref/heads/main` → base commit SHA
      2. `GET /repos/{o}/{r}/git/commits/{sha}` → base tree SHA
-     3. `POST /repos/{o}/{r}/git/trees` with `base_tree` and the changed paths (inline `content`; `sha: null` deletes a file)
-     4. `POST /repos/{o}/{r}/git/commits` with message `agent(<name>): <summary>`, plus a trailer naming who approved it
-     5. `PATCH /repos/{o}/{r}/git/refs/heads/main` with the new SHA (non-force, so the update fails if `main` moved; then rebase and retry once)
-   - marks the proposal `committed` with the commit SHA and writes an audit-log entry.
-3. Netlify's continuous deployment builds the push to `main` and publishes it. The console can link to the deploy, or poll the Netlify API with a read-only token (optional).
+     3. `POST /repos/{o}/{r}/git/trees` with `base_tree` and the changed paths of every proposal (inline `content`; `sha: null` deletes a file)
+     4. `POST /repos/{o}/{r}/git/commits` with a message listing every proposal id and agent (`agent(<name>): <summary> [<proposal-id>]`, one line each), plus the `Approved-by:` trailer
+     5. `PATCH /repos/{o}/{r}/git/refs/heads/main` with the new SHA (non-force, so the update fails if `main` moved; then the batch is refused and the proposals must be refreshed and reviewed again, per D-002)
+   - increments the deploy counter, marks every proposal `committed` with the commit SHA, and writes one audit-log entry listing all proposal ids.
+3. Netlify's continuous deployment builds the push to `main`; the build runs the required tests and publishes only if they pass ([D-008](decisions.md#d-008--tests-run-in-the-netlify-build-github-actions-ci-is-added-by-hand)). The console can link to the deploy, or poll the Netlify API with a read-only token (optional).
+
+**Monthly deploy counter ([D-007](decisions.md#d-007--monthly-production-deploy-limit-warn-at-14-stop-at-20)).** `proposal-approve` keeps the count of production deploys in a Netlify Blobs store (`deploys`, one key per billing month, `consistency: "strong"`), so it resets when a new billing month starts. It is incremented only after the ref update succeeds.
+
+| Count before Approve | Behavior |
+|---|---|
+| 0–13 | Normal Approve (with the usual confirmation) |
+| 14–19 | Soft warning on every Approve; the leader must acknowledge it, and the server requires `acknowledgeWarning: true` |
+| 20 or more | **Hard stop.** Refused unless the leader gives a separate manual authorization: the **console password re-entered** (checked like login, counting toward the same failure lockout) **plus a typed confirmation phrase**. Each override is written to the audit log |
+
+The counter only sees console commits. The leader's own pushes and `agent-builder` changes also cost credits, so `netlify-engineer` reconciles the counter with the Netlify usage dashboard every release (D-007). Past 20 deploys, the Free plan's credits are used up: the override is for when the leader has bought more credits or upgraded, not a way around the plan limit.
 
 **Simpler alternative for single-file changes:** `PUT /repos/{owner}/{repo}/contents/{path}` with `message`, base64 `content`, the current blob `sha` (required when updating) and `branch`. GitHub warns that parallel create/update/delete calls on this endpoint conflict, so calls must be serial. A multi-file proposal would produce several commits and several deploys, which is why the Git Data API is preferred.
 
-**Decided ([D-002](decisions.md#d-002--approved-agent-changes-are-committed-straight-to-main)):** Approve commits **straight to `main`**. Each approval is one production deploy, which costs 15 of the Free plan's 300 monthly credits ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)), so agents batch related changes into one proposal. The branch + Deploy Preview variant (`agent/<proposal-id>`, Approve = merge) is deferred until there is more than one approver.
+**Decided ([D-002](decisions.md#d-002--approved-agent-changes-are-committed-straight-to-main), refined by [D-006](decisions.md#d-006--one-approve-can-combine-several-proposals-into-one-commit-and-one-deploy) and [D-007](decisions.md#d-007--monthly-production-deploy-limit-warn-at-14-stop-at-20)):** Approve commits **straight to `main`**. Each approval is one production deploy, which costs 15 of the Free plan's 300 monthly credits ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)), so agents batch related changes into one proposal and the leader approves several proposals together. The branch + Deploy Preview variant (`agent/<proposal-id>`, Approve = merge) is deferred until there is more than one approver.
 
 ## 5. Security model
 
@@ -195,12 +215,12 @@ The browser reads the response with `fetch` plus a `ReadableStream` reader (`Eve
 | **CSRF** | `SameSite=Strict` cookie + a required custom header + `Origin` check on every state-changing call |
 | **No secrets in the browser** | Claude key, GitHub token and password hash exist only in Netlify environment variables scoped to Functions. The browser gets only `agents.json` (no prompts) and SSE text. Error messages are generic, and upstream error bodies are never relayed |
 | **Fine-grained GitHub token** ([D-004](decisions.md#d-004--github-access-via-a-fine-grained-personal-access-token)) | Resource owner: you. **Repository access: "Only select repositories" → this one repository.** Permissions: **Contents: Read and write** (required by the contents/git endpoints) and Metadata: Read (mandatory). **No Workflows permission**, so the token cannot change `.github/workflows/*`, and **no** Administration, Secrets or Actions permissions. Expiration: 90 days, with a calendar reminder to rotate. Optionally add a branch ruleset that lets only this token's user push to `main` |
-| **Path allow-list** (enforced in `validateProposal` and again at approval) | **Allow:** `public/**` (HTML/CSS/JS/images), `docs/**`, `supabase/migrations/**` (reviewed carefully: SQL can weaken RLS), `tests/**`. **Deny (always wins):** `.claude/**` (agents can't rewrite themselves), `netlify/functions/**` (agents can't change the console, the auth or the allow-list), `netlify.toml` (headers/CSP/redirects), `scripts/**` (they run at build time), `package.json` / lockfiles (supply chain), `.github/**`, `.env*`, any dotfile. Normalize each path first: reject absolute paths, `..`, backslashes, URL-encoded characters, NUL bytes and paths longer than 200 characters; reject a final path whose extension is not in `{.html,.css,.js,.mjs,.json,.md,.svg,.png,.webp,.sql,.txt}` |
+| **Path allow-list** (enforced in `validateProposal` and again at approval) | **Allow:** `public/**` (HTML/CSS/JS/images), `docs/**`, `supabase/migrations/**` (the security-expert checks every migration for RLS, grant and `security definer` changes before it is shown for approval, D-005), `supabase/tests/**` (pgTAP), `tests/**`. **Deny (always wins, [D-005](decisions.md#d-005--agents-may-not-change-the-files-that-protect-the-approval-process)):** `public/console.html`, `public/js/console*.js`, `public/css/console*.css` (the console UI could otherwise call Approve itself), `public/sw.js` (a bad service worker reaches every installed phone), `public/_headers`, `public/_redirects` (they could weaken the CSP or reroute `/api/*`), `.claude/**` (agents can't rewrite themselves), `netlify/functions/**` (agents can't change the console, the auth or the allow-list), `netlify.toml` (headers/CSP/redirects), `scripts/**` (they run at build time), `package.json` / lockfiles (supply chain), `.github/**`, `.env*`, any dotfile. A proposal that touches any denied path is rejected as a whole, never partly applied. Normalize each path first: reject absolute paths, `..`, backslashes, URL-encoded characters, NUL bytes and paths longer than 200 characters; reject a final path whose extension is not in `{.html,.css,.js,.mjs,.json,.md,.svg,.png,.webp,.sql,.txt}` |
 | **Size limits** | At most 10 files and 200 KB per proposal, and 100 KB per file |
 | **Content checks** | Reject proposals containing strings that look like secrets (`sk-ant-`, `github_pat_`, `sb_secret_`, private-key headers). Warn in the UI when `.js` changes add new external origins or `<script src=` |
 | **Prompt injection** | Agent output is untrusted. The model can only *propose*; a human reviews the diff; deny-listed paths are enforced in code, not in the prompt. Don't give agents tools that fetch arbitrary URLs. Treat repo files fed to agents as data |
 | **Rate limits and spend caps** | The Netlify Free plan allows only **2** `config.rateLimit` rules per project ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)): use them on `console-login` (5/min) and `agent-chat` (20/min). Every other endpoint (approve 10/min, job start 5/min, …) uses a per-IP-hash and per-session counter in Blobs; a daily token budget counter in Blobs (`AGENT_DAILY_TOKEN_BUDGET`) checked before every call; set a monthly spend limit on the Anthropic Console workspace that holds the key; `max_tokens` capped per agent |
-| **Audit log** | Append-only Blobs entries `{ts, ip_hash, action, agent, proposalId, commitSha}` for logins, proposals, approvals and rejections |
+| **Audit log** | Append-only Blobs entries `{ts, ip_hash, action, agent, proposalIds, commitSha}` for logins, proposals, review verdicts, approvals (one entry per batch), rejections, deploy-limit warnings acknowledged and deploy-limit overrides (D-007) |
 | **Transport and headers** | HTTPS only; HSTS; strict CSP (`connect-src 'self'` for the console, which never talks to Claude or GitHub directly); `frame-ancestors 'none'`; `Cache-Control: no-store` on `/api/*`; the service worker never caches `/api/*` |
 | **Least data** | Don't send customer personal data to agents. Console chats are stored only in the browser (sessionStorage) unless you choose to persist them |
 
@@ -227,7 +247,8 @@ Rate limits marked *(platform)* use one of the 2 Netlify rules available on the 
 | `POST /api/agent-job-start` → `/api/agent-job` | sync → background | session → internal HMAC | 5 / 60 s |
 | `GET /api/job-status` | sync | session | 60 / 60 s |
 | `GET /api/file?path=` (for diffs; allow-listed paths only) | sync | session | 60 / 60 s |
-| `POST /api/proposal-approve` / `-reject` | sync | session + CSRF | 10 / 60 s |
+| `GET /api/proposals` (pending proposals, review verdicts, deploy count) | sync | session | 60 / 60 s |
+| `POST /api/proposal-approve` (one or more `proposalIds`) / `-reject` | sync | session + CSRF (+ password re-entry for a D-007 override) | 10 / 60 s |
 
 ## Sources
 

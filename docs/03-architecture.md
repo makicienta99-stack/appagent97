@@ -5,7 +5,7 @@
 1. **Static first.** The PWA is static HTML/CSS/JS served from Netlify's CDN. No server renders pages.
 2. **The browser talks straight to Supabase** using only the **project URL** and the **publishable key** (`sb_publishable_…`). Supabase's docs describe this key as safe for public clients *because* access is enforced by Postgres Row Level Security (RLS). **RLS is turned on for every table, with no exceptions.**
 3. **Secrets live only in Netlify environment variables** and are read only inside Netlify Functions: the Claude API key, GitHub token, Stripe secret key and console password hash. The Supabase **secret key** (`sb_secret_…`, which bypasses RLS) is not needed for the MVP. If a function ever needs it, it stays server-side and is never sent to the browser.
-4. **Free tiers for the MVP:** Supabase Free (500 MB database, 50,000 monthly active users, 2 active projects, pauses after 1 week of inactivity) and Netlify's credit-based Free plan: 300 credits/month with a hard limit, 15 credits per production deploy, and 2 rate-limit rules per project ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)).
+4. **Free tiers for the MVP:** Supabase Free during development (500 MB database, 50,000 monthly active users, 2 active projects, pauses after 1 week of inactivity, no daily backups; [D-009](decisions.md#d-009--supabase-free-plan-during-development)) and Netlify's credit-based Free plan: 300 credits/month with a hard limit, 15 credits per production deploy, and 2 rate-limit rules per project ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)).
 
 ## 2. Diagram
 
@@ -17,7 +17,7 @@
   │ PWA          │       │  agents.json (generated at build)         │
   │ (SW cache)   │       └──────────────────────────────────────────┘
   └──────┬───┬───┘
-         │   │ fetch /api/*  (same origin; session cookie)
+         │   │ fetch /api/*  (same origin; session cookie; routes from config.path)
          │   ▼
          │  ┌─────────────────────────────────────────────────────┐
          │  │ Netlify Functions (Node, 60 s sync / 15 min background) │
@@ -26,13 +26,14 @@
          │  │  /api/agent-chat      streams Claude replies (SSE)  │
          │  │  /api/agent-job       background long jobs → Blobs  │
          │  │  /api/job-status      poll job result from Blobs    │
+         │  │  /api/proposals       pending list + deploy count   │
          │  │  /api/proposal-approve  validate + commit to GitHub │
          │  │  /api/stripe-*        (phase 2) Connect onboarding,  │
          │  │                        checkout, webhooks           │
          │  └──────┬───────────────┬──────────────┬───────────────┘
          │         │ ANTHROPIC_    │ GITHUB_TOKEN │ Netlify Blobs
          │         ▼ API_KEY       ▼              ▼ (jobs, proposals,
-         │   Claude Messages   GitHub REST API     rate counters,
+         │   Claude Messages   GitHub REST API     rate + deploy counters,
          │   API               (one repo only)     audit log)
          │                          │ push to main
          │                          ▼
@@ -49,35 +50,50 @@
   └──────────────────────────────────────────────┘
 ```
 
-## 3. Repository layout (proposed)
+## 3. Repository layout
+
+Paths marked *leader-only* are on the agent deny-list ([D-005](decisions.md#d-005--agents-may-not-change-the-files-that-protect-the-approval-process), [04-agent-console.md](04-agent-console.md) §5) and change only through the leader's own Git commits.
 
 ```
 /
 ├── public/                    # static site (publish directory)
-│   ├── index.html  book.html  bookings.html  pro.html  console.html
-│   ├── js/ (app.js, supabase-client.js, console.js, install-prompt.js)
-│   ├── css/
-│   ├── manifest.webmanifest  sw.js  offline.html
+│   ├── index.html  book.html  bookings.html  pro.html
+│   ├── console.html           # leader-only (D-005)
+│   ├── js/ (app.js, supabase-client.js, install-prompt.js; console*.js leader-only)
+│   ├── css/ (console*.css leader-only)
+│   ├── manifest.webmanifest  offline.html
+│   ├── sw.js                  # leader-only (D-005)
 │   └── icons/
-├── netlify/functions/         # serverless functions (TypeScript .mts)
-│   ├── console-login.mts  agents.mts  agent-chat.mts
+├── netlify/functions/         # serverless functions (TypeScript .mts), leader-only
+│   ├── console-login.mts  agents.mts  agent-chat.mts  proposals.mts
 │   ├── agent-job.mts (background)  job-status.mts  proposal-approve.mts
-│   └── _lib/ (auth.ts, allowlist.ts, claude.ts, github.ts, agents.ts)
-├── scripts/build-agents.mjs   # parses .claude/agents/*.md → public/agents.json
-├── supabase/migrations/       # SQL schema + RLS policies (version-controlled)
-├── tests/                     # unit, RLS, e2e (see doc 05)
-├── .claude/agents/            # agent definitions (name, model, personality)
+│   └── _lib/ (auth.ts, allowlist.ts, claude.ts, github.ts, agents.ts, deploys.ts)
+├── scripts/                   # run at build time, leader-only
+│   ├── build-agents.mjs       # parses .claude/agents/*.md → public/agents.json
+│   └── build-web.mjs          # esbuild bundle of front-end JS (incl. supabase-js) + public/config.js from env
+├── supabase/
+│   ├── migrations/            # SQL schema + RLS policies (version-controlled)
+│   └── tests/                 # pgTAP RLS tests (`supabase test db` reads this folder)
+├── tests/                     # unit, function, e2e (see doc 05)
+├── .github/workflows/         # CI, committed by the leader by hand (D-008); leader-only
+├── .claude/agents/            # agent definitions (name, model, personality), leader-only
 ├── docs/                      # this research
-├── netlify.toml
-└── package.json
+├── netlify.toml               # leader-only
+└── package.json               # leader-only
 ```
+
+Files that `build-web.mjs` and `build-agents.mjs` generate (bundles, `public/config.js`, `public/agents.json`, `netlify/functions/_generated/`) are build output and are not committed.
 
 ### `netlify.toml`
 
 ```toml
 [build]
   publish = "public"
-  command = "node scripts/build-agents.mjs"
+  # D-008: the build is the release gate. If any step fails, nothing is published and the
+  # current production deploy stays live. test:netlify = lint + Vitest unit + function tests
+  # (Claude and GitHub mocked). It runs after the build scripts so it can check their output
+  # (e.g. public/agents.json contains no system prompts).
+  command = "node scripts/build-agents.mjs && node scripts/build-web.mjs && npm run test:netlify"
   # Free plan: skip production builds (15 credits each) when nothing the site uses changed.
   # Exit code 0 = skip the build. See docs/decisions.md D-003.
   ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ scripts/ .claude/agents/ netlify.toml package.json package-lock.json"
@@ -85,11 +101,6 @@
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
-
-[[redirects]]
-  from = "/api/*"
-  to = "/.netlify/functions/:splat"
-  status = 200
 
 [[headers]]
   for = "/*"
@@ -106,7 +117,9 @@
     Cache-Control = "no-cache"
 ```
 
-Modern Netlify Functions can also declare their route in code with `export const config = { path: "/api/agent-chat" }`. Use one approach consistently.
+**Routing ruling (architect):** every function declares its own route in code with `export const config = { path: "/api/agent-chat", method: "POST" }`. There is **no `/api/*` redirect** in `netlify.toml` or `public/_redirects`. Each route, method and rate limit then live in one file, and an endpoint exists only if a function explicitly claims its path. Both `netlify/functions/**` and the redirect files are on the deny-list (D-005), so agents can't reroute `/api/*`.
+
+**Tests in the build ([D-008](decisions.md#d-008--tests-run-in-the-netlify-build-github-actions-ci-is-added-by-hand)):** the Netlify build runs only the fast, required tests (above). Playwright mobile, axe, Lighthouse and pgTAP (`supabase/tests/`) run in GitHub Actions on push to `main`, which reports problems but can't block the deploy ([05-testing-accessibility.md](05-testing-accessibility.md) §1). Because `.github/` is not in the `ignore` paths, a workflow-only commit doesn't trigger a production build.
 
 ## 4. Netlify facts that shape the design
 
@@ -119,7 +132,7 @@ Modern Netlify Functions can also declare their route in code with `export const
 | Rate limiting | `config.rateLimit = { windowLimit, windowSize, aggregateBy: ["ip","domain"] }` in the function file (not `netlify.toml`); window up to 180 s; **Free plan: 2 rules per project** | Platform rules on `console-login` and `agent-chat`; Blobs counters elsewhere |
 | Credits (Free plan) | 300/month hard limit; production deploy 15; Deploy Previews 0; 2 per 10k requests; 20 per GB bandwidth | Batch agent changes; `ignore` builds for docs-only commits |
 | Environment variables | Set in the Netlify UI/CLI and read at runtime via `Netlify.env.get("NAME")` or `process.env.NAME`. Variables declared only in `netlify.toml` are build-time and not available to functions at runtime | Put all secrets in the UI, scoped to Functions |
-| Netlify Blobs | Key/value store via `getStore(name)`: `set/get/setJSON/get(key,{type:"json"})/list/delete`; eventual consistency by default, `consistency: "strong"` per store or call | Job status, proposals, rate counters, audit log |
+| Netlify Blobs | Key/value store via `getStore(name)`: `set/get/setJSON/get(key,{type:"json"})/list/delete`; eventual consistency by default, `consistency: "strong"` per store or call | Job status, proposals (with review verdicts), rate counters, the monthly deploy counter (D-007, strong consistency), audit log |
 
 ## 5. Supabase data model (MVP)
 

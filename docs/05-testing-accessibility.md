@@ -2,15 +2,24 @@
 
 ## 1. Test pyramid
 
+### Where tests run ([D-008](decisions.md#d-008--tests-run-in-the-netlify-build-github-actions-ci-is-added-by-hand))
+
+| Where | What | Effect of a failure |
+|---|---|---|
+| **Netlify build** (every production build) | The required, fast tests: lint, Vitest unit tests, function tests with Claude and GitHub mocked (`npm run test:netlify`, see [03-architecture.md](03-architecture.md) §3) | The build fails, nothing is published, and the current production deploy stays live. **This is the release gate** |
+| **GitHub Actions on push to `main`** | The full suite, including what is too heavy for the Netlify build: Playwright mobile + axe, PWA checks, Lighthouse CI, pgTAP (`supabase/tests/`), gitleaks | **Report-only.** Under D-002 the run starts at the same time as the deploy, so it can't block it. On failure: Netlify instant rollback to the previous deploy, then the fix goes into the next batch |
+
+There are no pull requests or Deploy Previews in this flow (D-002). The leader commits `.github/workflows/*` by hand: the console token has no Workflows permission (D-004) and `.github/**` is on the agent deny-list (D-005). Open: `netlify-engineer` must confirm whether a failed production build still costs 15 credits (D-008).
+
 | Layer | Tool | What to test | Runs |
 |---|---|---|---|
-| **Unit** | Vitest | Price/fee/commission calculation; `validateProposal` path allow-list (traversal, encoding, deny-wins); frontmatter parser and model mapping; session cookie sign/verify and expiry; secret-pattern detector; SSE encoder | Every push (CI) |
-| **Database / RLS** | Supabase CLI local stack (`supabase start`, `supabase test db`) with **pgTAP** | For each table and role (`anon`, customer A, customer B, pro, admin): who can select/insert/update/delete what. Example: customer B cannot read customer A's bookings; a user cannot change their own `role`; reviews only for completed bookings. Also run the Supabase **security advisor** to catch tables without RLS | Every migration change |
-| **Function integration** | `netlify dev` + Vitest, with the Claude and GitHub clients mocked (MSW or injected fakes) | Login rate limit and lockout; 401 without a session; CSRF header required; proposal rejected for `netlify/functions/x.ts`; approve re-validates and reads from Blobs, not the request body; background job is idempotent on retry | Every push |
-| **End-to-end** | Playwright (mobile projects: `devices['iPhone 15']`, `devices['Pixel 7']`; WebKit + Chromium) | Sign-up via OTP (test inbox or Supabase local Inbucket), book a clean, pro accepts, status updates in real time; offline page; Agent Console login → chat (mock function) → approve flow | On PRs / before deploy, against the Netlify Deploy Preview URL |
-| **PWA checks** | Playwright + manual | Manifest fetchable with required members (name, 192/512 icons, `start_url`, `display`); service worker registers and controls the page; `/offline.html` served offline; `/api/*` and Supabase responses **never** in Cache Storage | On PRs |
-| **Performance** | Lighthouse CI (performance, accessibility, best practices, SEO) | Budgets: LCP < 2.5 s and INP < 200 ms on simulated mid-range mobile; JS < 150 KB gzip | On PRs |
-| **Security** | `npm audit` / Dependabot, gitleaks (secret scanning), ZAP baseline against the Deploy Preview | No secrets in the repo or bundle (grep the built `public/` for `sk-ant-`, `github_pat_`, `sb_secret_`); headers present (CSP, HSTS) | Weekly + PRs |
+| **Unit** | Vitest | Price/fee/commission calculation; `validateProposal` path allow-list (traversal, encoding, deny-wins); frontmatter parser and model mapping; session cookie sign/verify and expiry; secret-pattern detector; SSE encoder; batch approval (all-or-nothing, same-file conflict refused, PASS required per proposal); deploy counter thresholds (14 warn, 20 stop, override audit-logged) | Netlify build (gate) + GitHub Actions |
+| **Database / RLS** | Supabase CLI local stack (`supabase start`, `supabase test db`) with **pgTAP** | For each table and role (`anon`, customer A, customer B, pro, admin): who can select/insert/update/delete what. Example: customer B cannot read customer A's bookings; a user cannot change their own `role`; reviews only for completed bookings. Also run the Supabase **security advisor** to catch tables without RLS. Tests live in `supabase/tests/` | GitHub Actions on push to `main` (local Supabase stack in the runner) |
+| **Function integration** | `netlify dev` + Vitest, with the Claude and GitHub clients mocked (MSW or injected fakes) | Login rate limit and lockout; 401 without a session; CSRF header required; proposal rejected for `netlify/functions/x.ts`; approve re-validates and reads from Blobs, not the request body; background job is idempotent on retry | Netlify build (gate) + GitHub Actions |
+| **End-to-end** | Playwright (mobile projects: `devices['iPhone 15']`, `devices['Pixel 7']`; WebKit + Chromium) | Sign-up via OTP (test inbox or Supabase local Inbucket), book a clean, pro accepts, status updates in real time; offline page; Agent Console login → chat (mock function) → approve flow | GitHub Actions on push to `main`, against `netlify dev` + a local Supabase stack in the runner |
+| **PWA checks** | Playwright + manual | Manifest fetchable with required members (name, 192/512 icons, `start_url`, `display`); service worker registers and controls the page; `/offline.html` served offline; `/api/*` and Supabase responses **never** in Cache Storage | GitHub Actions on push to `main` |
+| **Performance** | Lighthouse CI (performance, accessibility, best practices, SEO) | Budgets: LCP < 2.5 s and INP < 200 ms on simulated mid-range mobile; JS < 150 KB gzip | GitHub Actions on push to `main` |
+| **Security** | `npm audit` / Dependabot, gitleaks (secret scanning), ZAP baseline against the production URL | No secrets in the repo or bundle (grep the built `public/` for `sk-ant-`, `github_pat_`, `sb_secret_`); headers present (CSP, HSTS) | gitleaks + bundle grep on push to `main`; `npm audit` and ZAP weekly |
 | **Manual device testing** | Real iPhone (Safari, iOS 26) and Android (Chrome) | Install flows (Share → Add to Home Screen; Chrome install prompt), push permission after install, standalone launch, safe-area insets | Before each release |
 
 Note: Lighthouse 12 removed the dedicated "PWA" category, so installability is checked with the Playwright assertions above and Chrome DevTools → Application → Manifest.
@@ -28,6 +37,9 @@ describe("validatePath", () => {
     "netlify/functions/agent-chat.mts", ".claude/agents/x.md", "netlify.toml", "package.json",
     ".github/workflows/ci.yml", "public/../netlify.toml", "/etc/passwd", "public\\x.js",
     "public/%2e%2e/netlify.toml", ".env", "public/app.exe",
+    // D-005: files that protect the approval process
+    "public/console.html", "public/js/console-approve.js", "public/css/console.css",
+    "public/sw.js", "public/_headers", "public/_redirects",
   ])("rejects %s", (p) => expect(validatePath(p).ok).toBe(false));
 });
 ```
@@ -35,6 +47,7 @@ describe("validatePath", () => {
 ### Example: RLS test (pgTAP)
 
 ```sql
+-- supabase/tests/bookings_rls.test.sql
 begin;
 select plan(2);
 -- impersonate customer B
@@ -77,7 +90,7 @@ South Florida's audience includes older homeowners, many Spanish and Haitian Cre
 
 - The streaming reply container uses `role="log"` (or `aria-live="polite"`) and announces once the reply finishes, not on every token.
 - The diff viewer uses a `<table>` or a list with text markers ("added", "removed"), not color alone (1.4.1).
-- The Approve / Reject buttons have clear names (`aria-label="Approve and commit 3 files proposed by pricing-analyst"`) and Approve needs a confirmation step.
+- The Approve / Reject buttons have clear names (`aria-label="Approve and commit 2 proposals, 5 files"`) and Approve needs a confirmation step. When Approve is disabled (missing security or QA PASS, same-file conflict), the reason is shown as text, not only by the disabled state. The "deploys N/20" warning and the over-limit confirmation are announced with `role="alert"`.
 
 ### How to test accessibility
 
