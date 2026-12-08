@@ -1,0 +1,247 @@
+# 04 — Agent Console: Design, Security, and Long-Running Jobs
+
+The Agent Console is a password-protected page in the deployed app (`/console`) that:
+
+1. **lists every agent** in `.claude/agents/` with its name, model and personality;
+2. lets the user **chat with any agent**; the Claude API is called **only from a Netlify Function**, with the key in an environment variable;
+3. lets an agent **propose code changes**, which are committed to GitHub **only after the user clicks Approve**; the push to `main` triggers a Netlify redeploy.
+
+## 1. Agent definitions
+
+Each agent is a Markdown file with YAML frontmatter, the same format Claude Code uses for subagents (`name`, `description`, `tools`, `model`). We add one custom field, `personality`. Claude Code ignores fields it doesn't know.
+
+```markdown
+---
+name: pricing-analyst
+description: Prices CleanConnect services for South Florida and checks unit economics.
+model: sonnet            # sonnet | opus | haiku | inherit
+personality: Precise, numbers-first, bilingual EN/ES, flags assumptions explicitly.
+tools: Read, Grep
+---
+You are CleanConnect's pricing analyst. Read docs/01-business-model.md before answering...
+```
+
+**Build step.** `scripts/build-agents.mjs` runs during the Netlify build. It parses every `.claude/agents/*.md` file and writes:
+
+- `public/agents.json`, the public list: name, description, model, personality. **No system prompts.**
+- `netlify/functions/_generated/agents.server.json`, which contains the system prompts and is bundled only into functions.
+
+This way functions don't need filesystem access to the repo at runtime, and the browser never sees agent prompts.
+
+**Model mapping** (the `model` alias in frontmatter → Claude API model ID):
+
+| Frontmatter | API model ID |
+|---|---|
+| `opus` / `inherit` / missing | `claude-opus-5-5` (default) |
+| `sonnet` | `claude-sonnet-5-5` |
+| `haiku` | `claude-haiku-5-5` |
+| a full ID such as `claude-opus-5-5` | used as-is, if it is in an allow-list |
+
+The Console displays the resolved ID. Prices per million input/output tokens are Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 $0.10/$0.50. Use Haiku or Sonnet for cheap chat agents and Opus for code-proposing agents.
+
+## 2. Request flow
+
+```
+Browser (/console)                Netlify Functions                     External
+──────────────────                ─────────────────                     ────────
+POST /api/console-login ───────▶  verify scrypt hash, rate-limit
+        ◀── Set-Cookie: cc_console=<HMAC-signed, 8h>; HttpOnly; Secure; SameSite=Strict
+GET  /api/agents ──────────────▶  require session → agents.json
+POST /api/agent-chat (SSE) ────▶  require session, budget check ──────▶ Claude Messages API
+        ◀── text deltas streamed                                        (stream: true)
+        ◀── event: proposal {id, files, summary}   (Claude called propose_change tool;
+                                                     function validated it and saved it to Blobs)
+POST /api/proposal-approve ────▶  require session + CSRF header,
+     {proposalId}                 reload proposal from Blobs,
+                                  re-validate allow-list ─────────────▶ GitHub REST API
+                                  commit to main ◀───────────────────── new commit SHA
+                                                                         │ push to main
+                                                                         ▼
+                                                                Netlify builds + deploys
+```
+
+## 3. Calling Claude from a Netlify Function (TypeScript)
+
+Key decisions, following the Claude API docs:
+
+- Use the official SDK `@anthropic-ai/sdk` with `messages.stream(...)`. Streaming avoids HTTP timeouts and lets us relay tokens to the browser within Netlify's 60-second window.
+- Use adaptive thinking (`thinking: { type: "adaptive" }`) and set `output_config.effort` explicitly. Opus 5.5 defaults to `medium`: use `low` for chat agents and `high` for code proposals.
+- **Forced tool choice (`tool_choice: {type: "tool"}` / `"any"`) returns a 400 on Opus 5.5 and Sonnet 5.5.** Use `tool_choice: "auto"`, mark the tool `strict: true`, and tell the agent in the system prompt to use `propose_change` for any code change.
+- Opt into the server-side **refusal fallback** (`betas: ["server-side-fallback-2026-07-01"]`, `fallbacks: "default"`), and always check `stop_reason` (`refusal`, `max_tokens`) before acting on content.
+- Parse tool input as JSON and **validate it against the schema ourselves** before using it.
+
+```ts
+// netlify/functions/agent-chat.mts
+import Anthropic from "@anthropic-ai/sdk";
+import type { Config, Context } from "@netlify/functions";
+import { requireSession, checkBudget, recordUsage } from "./_lib/auth.ts";
+import { getAgent, resolveModel } from "./_lib/agents.ts";
+import { validateProposal, saveProposal } from "./_lib/proposals.ts";
+
+const client = new Anthropic({ apiKey: Netlify.env.get("ANTHROPIC_API_KEY") });
+
+const proposeChange = {
+  name: "propose_change",
+  description: "Propose file changes for the human to review. Nothing is committed until they approve.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["summary", "files"],
+    properties: {
+      summary: { type: "string", description: "One-paragraph explanation of the change and why." },
+      files: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["path", "action", "content"],
+          properties: {
+            path: { type: "string", description: "Repo-relative path, e.g. public/css/app.css" },
+            action: { type: "string", enum: ["create", "update", "delete"] },
+            content: { type: "string", description: "Full new file contents (empty for delete)." },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
+export default async (req: Request, context: Context) => {
+  const session = await requireSession(req);           // 401 if missing/invalid
+  if (!session) return new Response("Unauthorized", { status: 401 });
+  const { agentName, messages } = await req.json();    // messages: prior turns from the browser
+  const agent = getAgent(agentName);                    // 404 if unknown
+  if (!agent) return new Response("Unknown agent", { status: 404 });
+  if (!(await checkBudget())) return new Response("Daily budget reached", { status: 429 });
+
+  const encoder = new TextEncoder();
+  const body = new ReadableStream({
+    async start(controller) {
+      const send = (event: string, data: unknown) =>
+        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      try {
+        const stream = client.beta.messages.stream({
+          model: resolveModel(agent.model),
+          max_tokens: 32000,
+          thinking: { type: "adaptive" },
+          output_config: { effort: agent.canPropose ? "high" : "low" },
+          betas: ["server-side-fallback-2026-07-01"],
+          fallbacks: "default",
+          system: agent.systemPrompt,
+          tools: agent.canPropose ? [proposeChange] : [],
+          tool_choice: { type: "auto" },
+          messages,
+        });
+        stream.on("text", (delta) => send("text", delta));
+        const final = await stream.finalMessage();
+        await recordUsage(final.usage);
+        if (final.stop_reason === "refusal") { send("error", "The model declined this request."); return; }
+        if (final.stop_reason === "max_tokens") send("warning", "Reply was cut off.");
+        for (const block of final.content) {
+          if (block.type === "tool_use" && block.name === "propose_change") {
+            const result = validateProposal(block.input);          // schema + allow-list + size limits
+            if (!result.ok) { send("proposal_rejected", result.errors); continue; }
+            const id = await saveProposal({ agent: agent.name, ...result.value }); // Blobs, status "pending"
+            send("proposal", { id, ...result.value });
+          }
+        }
+        send("done", { stop_reason: final.stop_reason });
+      } catch (err) {
+        send("error", "Agent call failed.");  // never echo upstream error bodies or secrets
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new Response(body, { headers: { "content-type": "text/event-stream", "cache-control": "no-store" } });
+};
+
+export const config: Config = {
+  path: "/api/agent-chat",
+  method: "POST",
+  rateLimit: { windowLimit: 20, windowSize: 60, aggregateBy: ["ip", "domain"] },
+};
+```
+
+The browser reads the response with `fetch` plus a `ReadableStream` reader (`EventSource` only supports GET), and appends text to an `aria-live="polite"` region.
+
+## 4. Approve → commit → redeploy
+
+1. The UI shows each proposed file as a **diff** against the current file, fetched through a session-protected function that reads it from GitHub, plus the agent's summary. Buttons: **Approve & commit**, **Reject**.
+2. `POST /api/proposal-approve {proposalId}`:
+   - requires the session cookie **and** a custom header (`X-CC-CSRF` with the token from login), and checks that `Origin` is the site origin;
+   - loads the proposal **from Blobs** (never from the request body, so the browser cannot change approved content) and checks that its status is `pending` and it is younger than 24 hours;
+   - **re-runs the allow-list validation**;
+   - commits all files as **one atomic commit** using the Git Data API:
+     1. `GET /repos/{o}/{r}/git/ref/heads/main` → base commit SHA
+     2. `GET /repos/{o}/{r}/git/commits/{sha}` → base tree SHA
+     3. `POST /repos/{o}/{r}/git/trees` with `base_tree` and the changed paths (inline `content`; `sha: null` deletes a file)
+     4. `POST /repos/{o}/{r}/git/commits` with message `agent(<name>): <summary>`, plus a trailer naming who approved it
+     5. `PATCH /repos/{o}/{r}/git/refs/heads/main` with the new SHA (non-force, so the update fails if `main` moved; then rebase and retry once)
+   - marks the proposal `committed` with the commit SHA and writes an audit-log entry.
+3. Netlify's continuous deployment builds the push to `main` and publishes it. The console can link to the deploy, or poll the Netlify API with a read-only token (optional).
+
+**Simpler alternative for single-file changes:** `PUT /repos/{owner}/{repo}/contents/{path}` with `message`, base64 `content`, the current blob `sha` (required when updating) and `branch`. GitHub warns that parallel create/update/delete calls on this endpoint conflict, so calls must be serial. A multi-file proposal would produce several commits and several deploys, which is why the Git Data API is preferred.
+
+**Safer variant (recommended once the team grows):** commit to a branch `agent/<proposal-id>` instead of `main`. Netlify builds a **Deploy Preview** for it, and **Approve** then merges it. The user sees the change live before it reaches production.
+
+## 5. Security model
+
+| Control | Implementation |
+|---|---|
+| **Password gate** | Only a **scrypt hash** of the password is stored (`CONSOLE_PASSWORD_HASH`, using Node's `crypto.scrypt` with a random salt). Compare with `crypto.timingSafeEqual`. On success, set an HMAC-signed cookie (`SESSION_SECRET`): `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`. Every console function verifies the signature and expiry server-side. The page must allow pasting and password managers (WCAG 2.2 *Accessible Authentication*). **Upgrade path:** replace the shared password with Supabase Auth plus an `admin` role check and TOTP MFA |
+| **Brute-force protection** | `config.rateLimit` on `console-login` (e.g. 5 requests / 60 s per IP), plus a failure counter in Blobs that locks out for 15 minutes after 10 failures |
+| **CSRF** | `SameSite=Strict` cookie + a required custom header + `Origin` check on every state-changing call |
+| **No secrets in the browser** | Claude key, GitHub token and password hash exist only in Netlify environment variables scoped to Functions. The browser gets only `agents.json` (no prompts) and SSE text. Error messages are generic, and upstream error bodies are never relayed |
+| **Fine-grained GitHub token** | Resource owner: you. **Repository access: "Only select repositories" → this one repository.** Permissions: **Contents: Read and write** (required by the contents/git endpoints) and Metadata: Read (mandatory). **No Workflows permission**, so the token cannot change `.github/workflows/*`, and **no** Administration, Secrets or Actions permissions. Expiration: 90 days, with a calendar reminder to rotate. Optionally add a branch ruleset that lets only this token's user push to `main` |
+| **Path allow-list** (enforced in `validateProposal` and again at approval) | **Allow:** `public/**` (HTML/CSS/JS/images), `docs/**`, `supabase/migrations/**` (reviewed carefully: SQL can weaken RLS), `tests/**`. **Deny (always wins):** `.claude/**` (agents can't rewrite themselves), `netlify/functions/**` (agents can't change the console, the auth or the allow-list), `netlify.toml` (headers/CSP/redirects), `scripts/**` (they run at build time), `package.json` / lockfiles (supply chain), `.github/**`, `.env*`, any dotfile. Normalize each path first: reject absolute paths, `..`, backslashes, URL-encoded characters, NUL bytes and paths longer than 200 characters; reject a final path whose extension is not in `{.html,.css,.js,.mjs,.json,.md,.svg,.png,.webp,.sql,.txt}` |
+| **Size limits** | At most 10 files and 200 KB per proposal, and 100 KB per file |
+| **Content checks** | Reject proposals containing strings that look like secrets (`sk-ant-`, `github_pat_`, `sb_secret_`, private-key headers). Warn in the UI when `.js` changes add new external origins or `<script src=` |
+| **Prompt injection** | Agent output is untrusted. The model can only *propose*; a human reviews the diff; deny-listed paths are enforced in code, not in the prompt. Don't give agents tools that fetch arbitrary URLs. Treat repo files fed to agents as data |
+| **Rate limits and spend caps** | `config.rateLimit` per function (chat 20/min, approve 10/min); a daily token budget counter in Blobs (`AGENT_DAILY_TOKEN_BUDGET`) checked before every call; set a monthly spend limit on the Anthropic Console workspace that holds the key; `max_tokens` capped per agent |
+| **Audit log** | Append-only Blobs entries `{ts, ip_hash, action, agent, proposalId, commitSha}` for logins, proposals, approvals and rejections |
+| **Transport and headers** | HTTPS only; HSTS; strict CSP (`connect-src 'self'` for the console, which never talks to Claude or GitHub directly); `frame-ancestors 'none'`; `Cache-Control: no-store` on `/api/*`; the service worker never caches `/api/*` |
+| **Least data** | Don't send customer personal data to agents. Console chats are stored only in the browser (sessionStorage) unless you choose to persist them |
+
+## 6. Handling long agent jobs within Netlify's time limits
+
+| Job length | Pattern |
+|---|---|
+| **< ~50 s** (most chat turns) | **Streaming synchronous function** (`agent-chat`). Text appears immediately; the 60-second limit covers the whole stream, so keep `effort` low for chat agents and cap `max_tokens` |
+| **50 s – 15 min** (large refactors, multi-step tool loops) | **Background function** (`agent-job`, `config.background = true`):<br>1. The browser calls `POST /api/agent-job-start` (a sync function). It creates `jobId`, writes `{status:"queued"}` to Blobs (`jobs` store) and invokes `/api/agent-job` with the session-validated payload plus an internal HMAC signature (the background function rejects unsigned calls).<br>2. The background function runs the Claude loop (streaming to the SDK so the HTTP request never times out) and writes progress (`{status:"running", partialText, step}`) and the final result or proposal to Blobs, using `consistency: "strong"` for status reads.<br>3. The browser polls `GET /api/job-status?id=…` every 2–3 s and shows progress.<br>4. **Idempotency:** Netlify retries failed background invocations after 1 and 2 minutes, so the function checks for an existing result for `jobId` before starting and never commits anything itself. Approval is always a separate, human-triggered call |
+| **> 15 min or multi-session** | Split into steps (plan → per-file edits), each its own background invocation that chains the next; or move the agent loop to Claude **Managed Agents**, where Anthropic hosts the loop and sandbox, and keep Netlify only for auth, the UI and the approve-and-commit step |
+
+Prompt-caching the stable agent system prompts (`cache_control` on the system block) cuts cost and latency on repeated chats with the same agent.
+
+## 7. Minimal endpoint list
+
+| Endpoint | Type | Auth | Rate limit |
+|---|---|---|---|
+| `POST /api/console-login` | sync | password | 5 / 60 s / IP |
+| `POST /api/console-logout` | sync | session | — |
+| `GET /api/agents` | sync | session | 60 / 60 s |
+| `POST /api/agent-chat` | sync, streaming | session | 20 / 60 s |
+| `POST /api/agent-job-start` → `/api/agent-job` | sync → background | session → internal HMAC | 5 / 60 s |
+| `GET /api/job-status` | sync | session | 60 / 60 s |
+| `GET /api/file?path=` (for diffs; allow-listed paths only) | sync | session | 60 / 60 s |
+| `POST /api/proposal-approve` / `-reject` | sync | session + CSRF | 10 / 60 s |
+
+## Sources
+
+- Claude API, Messages — https://platform.claude.com/docs/en/api/messages
+- Claude API, Models overview — https://platform.claude.com/docs/en/about-claude/models/overview
+- Claude API, Tool use — https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview
+- Claude API, Streaming — https://platform.claude.com/docs/en/build-with-claude/streaming
+- Claude API, Refusals and fallback — https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback
+- Claude Code subagents (frontmatter format) — https://code.claude.com/docs/en/sub-agents
+- Netlify Functions API (streaming, background, rateLimit) — https://docs.netlify.com/build/functions/api/
+- Netlify Background Functions — https://docs.netlify.com/build/functions/background-functions/
+- Netlify rate limiting — https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/
+- Netlify Blobs — https://docs.netlify.com/build/data-and-storage/netlify-blobs/
+- Netlify environment variables — https://docs.netlify.com/build/functions/environment-variables/
+- GitHub REST, repository contents (create/update file; serial-use warning) — https://docs.github.com/en/rest/repos/contents
+- GitHub REST, Git database (trees, commits, refs) — https://docs.github.com/en/rest/git
+- GitHub, managing fine-grained personal access tokens — https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+- OWASP Top 10 for LLM Applications (prompt injection, excessive agency) — https://genai.owasp.org/llm-top-10/
+- OWASP Password Storage Cheat Sheet (scrypt) — https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
