@@ -1,0 +1,21 @@
+{
+  "booking.title": "Book a clean",
+  "booking.step": "Step {current} of {total}",
+  "booking.service.label": "Service",
+  "booking.time.label": "Arrival window",
+  "booking.review.serviceprice": "Service price",
+  "booking.review.bookingfee": "Booking fee",
+  "booking.review.total": "Total",
+  "booking.cta.pay": "Book for {amount}",
+  "booking.discard.title": "Discard this booking?",
+  "booking.discard.keep": "Keep editing",
+  "booking.discard.confirm": "Discard",
+  "booking.error.date": "Choose a date at least 24 hours from now.",
+  "booking.error.payment": "Your card was declined. Try another card or contact your bank.",
+  "bookings.empty.title": "No bookings yet",
+  "bookings.empty.body": "Book your first clean in about a minute.",
+  "bookings.empty.cta": "Book a clean",
+  "status.requested": "Requested",
+  "status.confirmed": "Confirmed",
+  "status.on_the_way": "On the way"
+}

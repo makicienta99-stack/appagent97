@@ -15,6 +15,7 @@ These documents are the shared context for the team of expert agents that will b
 | 05 | [Testing and accessibility](05-testing-accessibility.md) | Test pyramid (Vitest, pgTAP RLS tests, Playwright mobile, Lighthouse CI, security scans), WCAG 2.2 AA checklist, accessibility testing plan |
 | — | [Decision log](decisions.md) | D-001 static PWA + Functions only · D-002 approve commits straight to `main` · D-003 Netlify Free plan (300 credits, 15 per deploy, 2 rate-limit rules) · D-004 fine-grained personal access token |
 | — | [Expert roster](expert-roster.md) | The 12 agents that design, build, test, deploy and run CleanConnect, with one-line job descriptions and a shared-skills matrix. They are built as project subagents in `.claude/agents/` and 33 project skills in `.claude/skills/`; the team rules are in [`CLAUDE.md`](../CLAUDE.md) |
+| — | [Agent knowledge](../knowledge/README.md) | Each agent's own `knowledge/<agent>/` folder: reference notes from the official docs (with source links) and tested worked examples. Agents read it before answering |
 
 ## Key decisions at a glance
 

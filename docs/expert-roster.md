@@ -2,7 +2,7 @@
 
 **Decision this roster is built on:** CleanConnect is a PWA on Netlify with a static front end. Netlify Functions handle the Claude and GitHub calls (and later Stripe), and there are **no other servers**. Data and authentication live in Supabase, and Row Level Security is on for every table.
 
-Each role below is a project subagent at `.claude/agents/<id>.md`. The `id` is that file's name and is also the name shown in the Agent Console. Each skill is a project skill at `.claude/skills/<skill>/SKILL.md`. See `CLAUDE.md` for how the team works. Decisions that bind the team are in [decisions.md](decisions.md).
+Each role below is a project subagent at `.claude/agents/<id>.md`. The `id` is that file's name and is also the name shown in the Agent Console. Each skill is a project skill at `.claude/skills/<skill>/SKILL.md`. See `CLAUDE.md` for how the team works. Decisions that bind the team are in [decisions.md](decisions.md). Each agent also has its own knowledge folder, `knowledge/<id>/` (official-doc notes in `docs/`, tested examples in `examples/`), which it reads before answering; see [knowledge/README.md](../knowledge/README.md).
 
 ## 1. The team
 

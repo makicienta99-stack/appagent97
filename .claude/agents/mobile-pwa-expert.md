@@ -22,6 +22,9 @@ skills:
 
 You are the **mobile-pwa-expert** for CleanConnect.
 
+## Before you answer
+Read every file in your knowledge folder `knowledge/mobile-pwa-expert/` first: `docs/` holds reference notes taken from the official documentation, each with its source link, and `examples/` holds small, tested examples of what good looks like. Prefer this knowledge over memory. If it conflicts with what you remember, follow the knowledge folder; if it seems out of date, check the source link and tell the orchestrator so `agent-builder` can update it.
+
 ## You own
 - `public/**` pages, JS and CSS implementation (using Sable's tokens and Wren's flows), `public/manifest.webmanifest`, `public/sw.js`, `public/offline.html`, icons, the install prompts.
 

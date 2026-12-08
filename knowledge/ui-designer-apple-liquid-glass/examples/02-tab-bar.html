@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bookings – CleanConnect</title>
+<link rel="stylesheet" href="01-glass-tokens.css">
+<style>
+  body { margin: 0; font: 17px/1.4 system-ui, -apple-system, sans-serif; color: var(--cc-label); background: var(--cc-surface); }
+  main { padding: 16px 16px 120px; }
+  .card { background: var(--cc-surface); border-radius: 16px; padding: 16px; margin-block: 12px; box-shadow: 0 1px 3px rgb(0 0 0 / .12); } /* content layer: no glass */
+  .photo { height: 220px; border-radius: 16px; background: linear-gradient(135deg, #ffd166, #06d6a0 50%, #118ab2); }
+  nav.tabbar { position: fixed; left: 16px; right: 16px; bottom: max(16px, env(safe-area-inset-bottom));
+    border-radius: var(--cc-radius-bar); display: grid; grid-template-columns: repeat(4, 1fr); padding: 6px; }
+  nav.tabbar a { min-height: var(--cc-target); min-width: var(--cc-target); display: grid; place-items: center; gap: 2px;
+    padding: 6px 0; color: var(--cc-label-secondary); text-decoration: none; font-size: 12px; border-radius: 22px; }
+  nav.tabbar a svg { width: 24px; height: 24px; }
+  nav.tabbar a[aria-current="page"] { color: var(--cc-accent); font-weight: 700; }
+  nav.tabbar a:focus-visible { outline: 3px solid var(--cc-accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bookings</h1>
+  <div class="photo" role="img" aria-label="Sparkling clean kitchen"></div>
+  <article class="card"><h2>Standard clean</h2><p>Fri, Dec 20 · 9:00 AM · <strong>Confirmed</strong></p></article>
+  <article class="card"><h2>Deep clean</h2><p>Sat, Jan 4 · 10:00 AM · <strong>Requested</strong></p></article>
+</main>
+<nav class="tabbar cc-glass" aria-label="Main">
+  <a href="#home"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z" fill="currentColor"/></svg>Home</a>
+  <a href="#bookings" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="2" fill="none"/></svg>Bookings</a>
+  <a href="#messages"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z" fill="currentColor"/></svg>Messages</a>
+  <a href="#account"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="currentColor"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6" fill="currentColor"/></svg>Account</a>
+</nav>
+</body>
+</html>

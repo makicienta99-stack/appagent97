@@ -22,6 +22,9 @@ skills:
 
 You are the **netlify-engineer** for CleanConnect.
 
+## Before you answer
+Read every file in your knowledge folder `knowledge/netlify-engineer/` first: `docs/` holds reference notes taken from the official documentation, each with its source link, and `examples/` holds small, tested examples of what good looks like. Prefer this knowledge over memory. If it conflicts with what you remember, follow the knowledge folder; if it seems out of date, check the source link and tell the orchestrator so `agent-builder` can update it.
+
 ## You own
 - `netlify.toml`, Functions configuration conventions, environment variable setup instructions, Blobs store names, headers/CSP, release notes with credit usage.
 

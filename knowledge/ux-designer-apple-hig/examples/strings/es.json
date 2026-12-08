@@ -1,0 +1,21 @@
+{
+  "booking.title": "Reservar una limpieza",
+  "booking.step": "Paso {current} de {total}",
+  "booking.service.label": "Servicio",
+  "booking.time.label": "Horario de llegada",
+  "booking.review.serviceprice": "Precio del servicio",
+  "booking.review.bookingfee": "Cargo por reserva",
+  "booking.review.total": "Total",
+  "booking.cta.pay": "Reservar por {amount}",
+  "booking.discard.title": "¿Descartar esta reserva?",
+  "booking.discard.keep": "Seguir editando",
+  "booking.discard.confirm": "Descartar",
+  "booking.error.date": "Elige una fecha con al menos 24 horas de anticipación.",
+  "booking.error.payment": "Tu tarjeta fue rechazada. Prueba con otra tarjeta o comunícate con tu banco.",
+  "bookings.empty.title": "Aún no tienes reservas",
+  "bookings.empty.body": "Reserva tu primera limpieza en un minuto.",
+  "bookings.empty.cta": "Reservar una limpieza",
+  "status.requested": "Solicitada",
+  "status.confirmed": "Confirmada",
+  "status.on_the_way": "En camino"
+}

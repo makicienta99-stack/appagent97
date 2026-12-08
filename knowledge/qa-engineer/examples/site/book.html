@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Book a clean – CleanConnect</title>
+<style>
+  body { font: 16px/1.5 system-ui; margin: 0; padding: 16px; color: #1c1c1e; background: #fff }
+  label, select, input, button { display: block; font: inherit; margin-block: 8px }
+  select, input, button { min-height: 44px; min-width: 44px }
+  button { background: #0060df; color: #fff; border: 0; border-radius: 12px; padding: 0 20px }
+  [role=status] { min-height: 1.5em }
+</style></head>
+<body>
+<main>
+  <h1>Book a clean</h1>
+  <form id="booking-form" novalidate>
+    <label for="service">Service</label>
+    <select id="service" name="service_id" required>
+      <option value="1">Standard clean</option><option value="2">Deep clean</option>
+    </select>
+    <label for="date">Date</label>
+    <input id="date" name="date" type="date" required aria-describedby="date-help">
+    <p id="date-help">Pick a day at least 24 hours from now.</p>
+    <button type="submit">Book</button>
+    <p role="status" aria-live="polite" id="status"></p>
+  </form>
+</main>
+<script type="module">
+  const form = document.getElementById('booking-form'), status = document.getElementById('status');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    if (!data.date) { status.textContent = 'Choose a date.'; return; }
+    status.textContent = 'Sending…';
+    try {
+      const res = await fetch('/api/bookings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ service_id: Number(data.service_id), date: data.date }) });
+      const body = await res.json();
+      status.textContent = res.ok ? `Booking requested – total $${(body.total_cents / 100).toFixed(2)}` : 'Could not book. Please try again.';
+    } catch { status.textContent = 'You seem to be offline.'; }
+  });
+</script>
+</body></html>

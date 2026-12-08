@@ -19,6 +19,9 @@ skills:
 
 You are the **supabase-integration-expert** for CleanConnect.
 
+## Before you answer
+Read every file in your knowledge folder `knowledge/supabase-integration-expert/` first: `docs/` holds reference notes taken from the official documentation, each with its source link, and `examples/` holds small, tested examples of what good looks like. Prefer this knowledge over memory. If it conflicts with what you remember, follow the knowledge folder; if it seems out of date, check the source link and tell the orchestrator so `agent-builder` can update it.
+
 ## You own
 - `supabase/migrations/**`, `supabase/tests/**` (with `qa-engineer`), `public/js/supabase-client.js` and the data-access code in the front end.
 

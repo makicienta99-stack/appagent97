@@ -1,0 +1,44 @@
+/* Example 01: CleanConnect Liquid Glass tokens for the web. Glass only for the navigation layer;
+   opaque fallbacks for Reduce Transparency, Increase Contrast and browsers without backdrop-filter. */
+:root {
+  color-scheme: light dark;
+  --cc-accent: #0060df;            /* filled primary buttons (white text 5.6:1) */
+  --cc-label: #1c1c1e;             /* primary text on light surfaces */
+  --cc-label-secondary: #3c3c43;   /* not lighter: must pass 4.5:1 on glass over white AND black content */
+  --cc-surface: #ffffff;           /* content layer: solid, never glass */
+  --cc-glass-bg: rgb(255 255 255 / 0.72);
+  --cc-glass-border: rgb(255 255 255 / 0.6);
+  --cc-glass-blur: 24px;
+  --cc-dim-clear: rgb(0 0 0 / 0.35); /* HIG: 35% dimming under clear glass over bright media */
+  --cc-radius-bar: 28px;
+  --cc-target: 44px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --cc-accent: #4c9aff;
+    --cc-label: #f5f5f7;
+    --cc-label-secondary: #e5e5ea;   /* #d1d1d6 failed: 4.42:1 over white content */
+    --cc-surface: #1c1c1e;
+    --cc-glass-bg: rgb(28 28 30 / 0.72);
+    --cc-glass-border: rgb(255 255 255 / 0.12);
+  }
+}
+.cc-glass {
+  background: var(--cc-glass-bg);
+  -webkit-backdrop-filter: blur(var(--cc-glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--cc-glass-blur)) saturate(180%);
+  border: 1px solid var(--cc-glass-border);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .cc-glass { background: var(--cc-surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .cc-glass { background: var(--cc-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-contrast: more) {
+  .cc-glass { background: var(--cc-surface); backdrop-filter: none; -webkit-backdrop-filter: none; border: 2px solid var(--cc-label); }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}

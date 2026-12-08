@@ -26,7 +26,7 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 | `netlify-engineer` | `netlify.toml`, deploys, env vars, Blobs, credits |
 | `payments-engineer` | Stripe Connect (commission, booking fee, payouts) |
 
-Each agent preloads its project skills from `.claude/skills/<skill>/SKILL.md` through the `skills:` field in its frontmatter.
+Each agent preloads its project skills from `.claude/skills/<skill>/SKILL.md` through the `skills:` field in its frontmatter, and has its own knowledge folder `knowledge/<agent>/` (`docs/`: notes from the official documentation with source links; `examples/`: tested worked examples). Every agent file has a **Before you answer** section: read every file in your knowledge folder first and prefer it over memory. Knowledge is maintained by `agent-builder`.
 
 ## How the team works
 - **The orchestrator runs the experts in parallel.** It starts every independent task in the same turn (design wave: architect + Wren + Sable; build wave: the builders on separate files; gate wave: security + QA), and runs tasks one after another only when one depends on another's output.
