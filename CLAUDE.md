@@ -14,6 +14,7 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 - **D-007:** production deploys: **warning from 14 per month, hard stop at 20**. Going past 20 needs manual authorization.
 - **D-008:** the Netlify build runs the required tests and fails on any failure (the gate). The leader adds GitHub Actions CI by hand, and the token never gets Workflows permission.
 - **D-009:** Supabase Free during development. Reassess Pro before launch.
+- **D-010:** only the server records review verdicts (`record_review`, security + QA only). Agents may add pgTAP tests in `supabase/tests/`. A batch is capped at 20 files.
 
 ## The team (`.claude/agents/`)
 | Agent | Role |

@@ -104,6 +104,15 @@ Decisions made by the project leader. Each entry records what we chose, the reas
 - **Consequences:** Free projects pause after about a week without activity, and Free has no daily backups or point-in-time recovery. That is acceptable during development.
 - **Revisit when:** before the production launch, if CleanConnect needs to stay available all the time. Decide then whether to move to Supabase Pro.
 
+## D-010 — Review verdicts, test files and batch size
+
+- **Date:** 2026-12-08
+- **Decision:**
+  1. **Review verdicts are written only by the server.** `agent-chat` gives a `record_review` tool (`{proposalId, verdict: "PASS" | "FAIL", notes}`) to `security-expert` and `qa-engineer` only. It saves the verdict on the proposal in Blobs, and the browser can never set one. Approve (D-006) checks these stored verdicts.
+  2. **Agents may propose pgTAP tests** under `supabase/tests/**`, so every migration can come with its tests (CLAUDE.md rule). It carries the same risk as the existing `tests/**` entry.
+  3. **A batch is capped at 20 files** in total across all its proposals. `proposal-approve` refuses a larger batch before it does any work, so the commit stays within the function's 60 s limit.
+- **Consequences:** A QA PASS given in the console is a diff review only, because the agent can't run tests there. The real test gates are the Netlify build and CI (D-008).
+
 ---
 
 ## Sources
