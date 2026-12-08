@@ -13,20 +13,20 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 ## The team (`.claude/agents/`)
 | Agent | Role |
 |---|---|
-| `orchestrator` | Runs the team: plans, delegates, merges, reports to the leader |
-| `agent-builder` | Meta agent: creates and improves agents and skills |
-| `software-architect` | Architecture, technical rulings, code review |
-| `supabase-integration-expert` | Schema, RLS, Auth, Storage, Realtime |
-| `mobile-pwa-expert` | Front end, manifest, service worker, install, push, performance |
-| `security-expert` | Read-only security review of every change |
-| `agent-console-engineer` | Claude API + GitHub commit Functions, console UI |
-| `ui-designer-apple-liquid-glass` (Sable) | Liquid Glass visual design, tokens, components |
-| `ux-designer-apple-hig` (Wren) | Flows, wireframes, EN/ES copy, accessibility design (HIG) |
-| `qa-engineer` | Tests and the release gate |
-| `netlify-engineer` | `netlify.toml`, deploys, env vars, Blobs, credits |
-| `payments-engineer` | Stripe Connect (commission, booking fee, payouts) |
+| `orchestrator` (Maya, opus) | Runs the team: plans, delegates, merges, reports to the leader |
+| `agent-builder` (Theo, sonnet) | Meta agent: creates and improves agents and skills |
+| `software-architect` (Iris, opus) | Architecture, technical rulings, code review |
+| `supabase-integration-expert` (Rafael, sonnet) | Schema, RLS, Auth, Storage, Realtime |
+| `mobile-pwa-expert` (Kai, sonnet) | Front end, manifest, service worker, install, push, performance |
+| `security-expert` (Vera, opus) | Read-only security review of every change |
+| `agent-console-engineer` (Ezra, opus) | Claude API + GitHub commit Functions, console UI |
+| `ui-designer-apple-liquid-glass` (Sable, sonnet) | Liquid Glass visual design, tokens, components |
+| `ux-designer-apple-hig` (Wren, sonnet) | Flows, wireframes, EN/ES copy, accessibility design (HIG) |
+| `qa-engineer` (Quinn, sonnet) | Tests and the release gate |
+| `netlify-engineer` (Nico, haiku) | `netlify.toml`, deploys, env vars, Blobs, credits |
+| `payments-engineer` (Marisol, sonnet) | Stripe Connect (commission, booking fee, payouts) |
 
-Each agent preloads its project skills from `.claude/skills/<skill>/SKILL.md` through the `skills:` field in its frontmatter, and has its own knowledge folder `knowledge/<agent>/` (`docs/`: notes from the official documentation with source links; `examples/`: tested worked examples). Every agent file has a **Before you answer** section: read every file in your knowledge folder first and prefer it over memory. Knowledge is maintained by `agent-builder`.
+Each agent preloads its project skills from `.claude/skills/<skill>/SKILL.md` through the `skills:` field in its frontmatter, and has its own knowledge folder `knowledge/<agent>/` (`docs/`: notes from the official documentation with source links; `examples/`: tested worked examples). Every agent file has a **Before you answer** section: read every file in your knowledge folder first and prefer it over memory. Knowledge is maintained by `agent-builder`. Each agent's first name, model (`model:` field) and personality are listed in `docs/agent-brains.md`.
 
 ## How the team works
 - **The orchestrator runs the experts in parallel.** It starts every independent task in the same turn (design wave: architect + Wren + Sable; build wave: the builders on separate files; gate wave: security + QA), and runs tasks one after another only when one depends on another's output.

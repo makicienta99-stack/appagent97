@@ -43,5 +43,15 @@ for p in agents:
     for doc in (kd / "docs").glob("*.md") if (kd / "docs").is_dir() else []:
         if "http" not in doc.read_text(): problems.append(f"{doc}: no source link")
 
-print("\n".join(problems) or f"team valid: {len(agents)} agents, {len(skills)} skills, knowledge folders complete")
+# docs/agent-brains.md must list every agent with the same model as its file
+brains = root / "docs/agent-brains.md"
+if brains.exists():
+    rows = {m.group(1): m.group(2) for m in re.finditer(r"^\| `([a-z-]+)` \| [^|]+ \| (opus|sonnet|haiku)", brains.read_text(), re.M)}
+    for p in agents:
+        fm, _ = front(p)
+        if fm.get("model") not in ("opus", "sonnet", "haiku", "inherit"): problems.append(f"{p}: model must be opus, sonnet or haiku")
+        if rows.get(fm.get("name")) != fm.get("model"): problems.append(f"{brains}: model for {fm.get('name')} does not match its agent file")
+        if "## Who you are" not in p.read_text(): problems.append(f"{p}: missing 'Who you are' personality section")
+
+print("\n".join(problems) or f"team valid: {len(agents)} agents, {len(skills)} skills, knowledge folders complete, brains table matches")
 sys.exit(1 if problems else 0)

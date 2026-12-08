@@ -2,14 +2,14 @@
 
 **Decision this roster is built on:** CleanConnect is a PWA on Netlify with a static front end. Netlify Functions handle the Claude and GitHub calls (and later Stripe), and there are **no other servers**. Data and authentication live in Supabase, and Row Level Security is on for every table.
 
-Each role below is a project subagent at `.claude/agents/<id>.md`. The `id` is that file's name and is also the name shown in the Agent Console. Each skill is a project skill at `.claude/skills/<skill>/SKILL.md`. See `CLAUDE.md` for how the team works. Decisions that bind the team are in [decisions.md](decisions.md). Each agent also has its own knowledge folder, `knowledge/<id>/` (official-doc notes in `docs/`, tested examples in `examples/`), which it reads before answering; see [knowledge/README.md](../knowledge/README.md).
+Each role below is a project subagent at `.claude/agents/<id>.md`. The `id` is that file's name and is also the name shown in the Agent Console. Each skill is a project skill at `.claude/skills/<skill>/SKILL.md`. See `CLAUDE.md` for how the team works. Decisions that bind the team are in [decisions.md](decisions.md). Each agent also has its own knowledge folder, `knowledge/<id>/` (official-doc notes in `docs/`, tested examples in `examples/`), which it reads before answering; see [knowledge/README.md](../knowledge/README.md). Names, models and personalities: [agent-brains.md](agent-brains.md).
 
 ## 1. The team
 
-| # | Agent id | Role | One-line job description | Suggested model |
+| # | Agent id | Role | One-line job description | Model |
 |---|---|---|---|---|
 | 1 | `orchestrator` | Orchestrator (team lead) | Turns the leader's goals into a plan, assigns tasks to the right experts, tracks progress and merges their work into one coherent product. | opus |
-| 2 | `agent-builder` | Meta agent | Writes, tests and improves the agent files in `.claude/agents/` (prompts, tools, models, personalities) based on how the team performs. | opus |
+| 2 | `agent-builder` | Meta agent | Writes, tests and improves the agent files in `.claude/agents/` (prompts, tools, models, personalities) based on how the team performs. | sonnet |
 | 3 | `software-architect` | Software architect | Owns the overall design (static front end + Functions + Supabase), folder structure, data flow and technical decisions, and keeps everything inside the no-servers rule. | opus |
 | 4 | `supabase-integration-expert` | API integration expert, Supabase | Designs the Postgres schema, RLS policies, auth flows, storage and realtime, and writes the supabase-js calls the front end uses. | sonnet |
 | 5 | `mobile-pwa-expert` | Mobile / PWA expert | Makes the app installable and fast on iPhone and Android: manifest, service worker, offline mode, install prompts and web push. | sonnet |
@@ -18,7 +18,7 @@ Each role below is a project subagent at `.claude/agents/<id>.md`. The `id` is t
 | 8 | `ui-designer-apple-liquid-glass` | UI designer, persona **Sable** | Designs the visual layer in Apple's Liquid Glass style (translucent materials, depth, typography, color, motion) as tokens and components the developers can build. | sonnet |
 | 9 | `ux-designer-apple-hig` | UX designer, persona **Wren** | Designs the user journeys (booking, cleaner jobs, host turnovers, console approvals) following Apple's Human Interface Guidelines, with accessibility and bilingual users in mind. | sonnet |
 | 10 | `qa-engineer` | QA engineer | Writes and runs unit, RLS, end-to-end, PWA and accessibility tests, and blocks releases that fail them. | sonnet |
-| 11 | `netlify-engineer` | Netlify engineer | Owns `netlify.toml`, builds, deploys, Deploy Previews, environment variables, Functions limits, rate limits, Blobs and security headers. | sonnet |
+| 11 | `netlify-engineer` | Netlify engineer | Owns `netlify.toml`, builds, deploys, Deploy Previews, environment variables, Functions limits, rate limits, Blobs and security headers. | haiku |
 | 12 | `payments-engineer` | Payments & marketplace engineer *(added)* | Builds Stripe Connect in Netlify Functions: cleaner onboarding, customer checkout, commission and booking fees, payouts, refunds and verified webhooks. | sonnet |
 
 ### Why one extra role?
@@ -79,7 +79,7 @@ Each skill is a project skill at `.claude/skills/<skill>/SKILL.md`. It is preloa
 | Agent | Model | Skills (★ = lead) |
 |---|---|---|
 | `orchestrator` | opus | ★planning-task-breakdown, ★delegation-handoffs, code-review, documentation, git-github-workflow, agent-prompt-design, ux-research-flows, ★cleaning-marketplace-business |
-| `agent-builder` | opus | planning-task-breakdown, delegation-handoffs, documentation, ★agent-prompt-design, ★agent-evaluation, claude-api, ai-agent-safety, cleaning-marketplace-business |
+| `agent-builder` | sonnet | planning-task-breakdown, delegation-handoffs, documentation, ★agent-prompt-design, ★agent-evaluation, claude-api, ai-agent-safety, cleaning-marketplace-business |
 | `software-architect` | opus | planning-task-breakdown, ★code-review, ★documentation, ★serverless-architecture, netlify-functions, supabase-postgres-modeling, capacitor |
 | `supabase-integration-expert` | sonnet | documentation, git-github-workflow, ★supabase-postgres-modeling, ★row-level-security, ★supabase-auth-storage-realtime, stripe-connect-payments, testing, pgtap-database-tests |
 | `mobile-pwa-expert` | sonnet | documentation, git-github-workflow, supabase-auth-storage-realtime, ★frontend-engineering, ★pwa, ★web-performance, ★capacitor, design-system-tokens, apple-hig, accessibility-wcag, testing |
@@ -88,7 +88,7 @@ Each skill is a project skill at `.claude/skills/<skill>/SKILL.md`. It is preloa
 | `ui-designer-apple-liquid-glass` | sonnet | documentation, frontend-engineering, web-performance, ★liquid-glass-visual-design, ★design-system-tokens, apple-hig, ux-writing-bilingual, accessibility-wcag |
 | `ux-designer-apple-hig` | sonnet | documentation, liquid-glass-visual-design, design-system-tokens, ★apple-hig, ★ux-research-flows, ★ux-writing-bilingual, ★accessibility-wcag, accessibility-testing, cleaning-marketplace-business |
 | `qa-engineer` | sonnet | code-review, documentation, agent-evaluation, row-level-security, pwa, ux-writing-bilingual, accessibility-wcag, ★testing, ★pgtap-database-tests, ★accessibility-testing |
-| `netlify-engineer` | sonnet | documentation, ★git-github-workflow, github-rest-api, serverless-architecture, ★netlify-functions, ★netlify-platform, pwa, web-performance, application-security, secrets-management, testing |
+| `netlify-engineer` | haiku | documentation, ★git-github-workflow, github-rest-api, serverless-architecture, ★netlify-functions, ★netlify-platform, pwa, web-performance, application-security, secrets-management, testing |
 | `payments-engineer` | sonnet | documentation, git-github-workflow, serverless-architecture, netlify-functions, supabase-postgres-modeling, ★stripe-connect-payments, frontend-engineering, application-security, secrets-management, testing, cleaning-marketplace-business |
 
 ## 4. How the team works together
