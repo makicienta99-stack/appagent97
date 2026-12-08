@@ -2,7 +2,7 @@
 
 **Decision this roster is built on:** CleanConnect is a PWA on Netlify with a static front end. Netlify Functions handle the Claude and GitHub calls (and later Stripe), and there are **no other servers**. Data and authentication live in Supabase, and Row Level Security is on for every table.
 
-Each role below will become one agent file, `.claude/agents/<id>.md`. The `id` is that file's name and is also the name shown in the Agent Console.
+Each role below is a project subagent at `.claude/agents/<id>.md`. The `id` is that file's name and is also the name shown in the Agent Console. Each skill is a project skill at `.claude/skills/<skill>/SKILL.md`. See `CLAUDE.md` for how the team works. Decisions that bind the team are in [decisions.md](decisions.md).
 
 ## 1. The team
 
@@ -36,96 +36,65 @@ Each role below will become one agent file, `.claude/agents/<id>.md`. The `id` i
 
 ## 2. Skills and who shares them
 
-Each skill lists every agent that needs it. **Lead** marks the agent that owns the skill: it is the reviewer of record for that area. The other listed agents use the skill in their own work.
+Each skill is a project skill at `.claude/skills/<skill>/SKILL.md`. It is preloaded into every agent listed for it through that agent's `skills:` frontmatter field. **Lead** is the reviewer of record for that area. This table and section 3 are generated from the same mapping as the agent files, so they always agree.
 
-### Leadership and process
-
-| Skill | What it means in this project | Agents |
-|---|---|---|
-| Planning and task breakdown | Splits goals into small tasks with acceptance criteria and dependencies | **orchestrator** (lead), software-architect, agent-builder |
-| Delegation and handoffs | Routes each task to the right expert and passes along the context it needs | **orchestrator** (lead), agent-builder |
-| Code review | Reads diffs critically and asks for changes before approval | **software-architect** (lead), security-expert, qa-engineer, orchestrator |
-| Documentation (`docs/`) | Records decisions, schemas, flows and runbooks in markdown | **software-architect** (lead), all agents |
-| Git and GitHub workflow | Branches, commits, pull requests, Deploy Previews, resolving conflicts | **netlify-engineer** (lead), agent-console-engineer, orchestrator, all builders |
-
-### Agents and the Claude API
-
-| Skill | What it means in this project | Agents |
-|---|---|---|
-| Agent / prompt design | Writing agent files: role, rules, tools, model choice, personality | **agent-builder** (lead), orchestrator, agent-console-engineer |
-| Agent evaluation | Testing agents on sample tasks and improving weak prompts | **agent-builder** (lead), qa-engineer |
-| Claude API (Messages, models, streaming, tool use) | `@anthropic-ai/sdk`, adaptive thinking, effort, strict tools, refusal handling, prompt caching, cost control | **agent-console-engineer** (lead), agent-builder, security-expert |
-| GitHub REST API | Git Data API atomic commits, Contents API, fine-grained token scopes | **agent-console-engineer** (lead), security-expert, netlify-engineer |
-
-### Architecture and back end
-
-| Skill | What it means in this project | Agents |
-|---|---|---|
-| Serverless architecture (no servers) | Splitting work between static files, Functions, Supabase and Blobs within platform limits | **software-architect** (lead), netlify-engineer, agent-console-engineer, payments-engineer |
-| Netlify Functions (sync, streaming, background) | 60-second sync and streaming limit, 15-minute background jobs, `config` routes, idempotent retries | **netlify-engineer** (lead), agent-console-engineer, payments-engineer, software-architect |
-| Netlify platform (builds, env vars, Blobs, headers, rate limits) | `netlify.toml`, environment variable scopes, CSP/HSTS, `rateLimit`, Blobs stores | **netlify-engineer** (lead), security-expert, agent-console-engineer |
-| Supabase Postgres and data modeling | Tables, enums, indexes, migrations in `supabase/migrations/` | **supabase-integration-expert** (lead), software-architect, payments-engineer |
-| Row Level Security | Policies for every table and role, column grants, safe security-definer functions | **supabase-integration-expert** (lead), security-expert, qa-engineer |
-| Supabase Auth, Storage and Realtime | Email OTP / magic link, photo uploads with RLS, live booking status | **supabase-integration-expert** (lead), mobile-pwa-expert, security-expert |
-| Payments (Stripe Connect) | Express accounts, Checkout, application fees, payouts, webhooks, Radar, Stripe Tax | **payments-engineer** (lead), security-expert, supabase-integration-expert |
-
-### Front end and mobile
-
-| Skill | What it means in this project | Agents |
-|---|---|---|
-| Front-end engineering (HTML, CSS, JavaScript) | Semantic markup, modern CSS, vanilla JS or Vite, supabase-js in the browser | **mobile-pwa-expert** (lead), agent-console-engineer, ui-designer-apple-liquid-glass, payments-engineer |
-| PWA (manifest, service worker, install, push) | Installability on iOS and Android, cache strategy, offline page, web push | **mobile-pwa-expert** (lead), netlify-engineer, qa-engineer |
-| Performance | Core Web Vitals, bundle size, image optimization, caching | **mobile-pwa-expert** (lead), netlify-engineer, ui-designer-apple-liquid-glass |
-| Capacitor (phase 2) | Wrapping the cleaner app for native push, background location and the App Store | **mobile-pwa-expert** (lead), software-architect |
-
-### Design
-
-| Skill | What it means in this project | Agents |
-|---|---|---|
-| Apple Liquid Glass visual design | Translucent materials, layering, SF-style typography, color, motion, dark mode | **ui-designer-apple-liquid-glass / Sable** (lead), ux-designer-apple-hig |
-| Design system and tokens | CSS custom properties, reusable components, states | **ui-designer-apple-liquid-glass / Sable** (lead), mobile-pwa-expert, ux-designer-apple-hig |
-| Apple Human Interface Guidelines (HIG) | Navigation patterns, tab bars, sheets, touch targets, platform conventions | **ux-designer-apple-hig / Wren** (lead), ui-designer-apple-liquid-glass, mobile-pwa-expert |
-| UX research and user flows | Journeys for homeowners, hosts, landlords, cleaners and the console user; wireframes | **ux-designer-apple-hig / Wren** (lead), orchestrator |
-| UX writing and bilingual content (EN/ES, later Creole) | Clear labels, errors and empty states; `lang` attributes; translation-ready copy | **ux-designer-apple-hig / Wren** (lead), ui-designer-apple-liquid-glass, qa-engineer |
-| Accessibility (WCAG 2.2 AA) | Contrast, target size, focus, live regions, screen readers, reduced motion | **ux-designer-apple-hig / Wren** (lead), ui-designer-apple-liquid-glass, mobile-pwa-expert, qa-engineer |
-
-### Security and quality
-
-| Skill | What it means in this project | Agents |
-|---|---|---|
-| Application security | Threat modeling, OWASP Top 10, CSRF, CSP, input validation | **security-expert** (lead), agent-console-engineer, netlify-engineer, payments-engineer |
-| Secrets management | Keys only in Netlify env vars, never in the browser, rotation, secret scanning | **security-expert** (lead), netlify-engineer, agent-console-engineer, payments-engineer |
-| AI agent safety | Prompt injection, propose-only agents, path allow-list, spend limits | **security-expert** (lead), agent-console-engineer, agent-builder |
-| Testing (unit, integration, end-to-end) | Vitest, mocked Claude/GitHub/Stripe, Playwright on mobile devices | **qa-engineer** (lead), all builders |
-| Database tests (pgTAP) | Proving each role sees only its own rows | **qa-engineer** (lead), supabase-integration-expert, security-expert |
-| Accessibility testing | axe-core, keyboard passes, VoiceOver and TalkBack checks | **qa-engineer** (lead), ux-designer-apple-hig |
-
-### Domain knowledge
-
-| Skill | What it means in this project | Agents |
-|---|---|---|
-| Cleaning marketplace business | Segments, pricing, take rate, unit economics, two-sided trust (doc 01) | **orchestrator** (lead), payments-engineer, ux-designer-apple-hig, agent-builder |
+| Skill | What it covers | Lead | Shared with |
+|---|---|---|---|
+| `planning-task-breakdown` | Break a CleanConnect goal into small, ordered tasks with owners, acceptance criteria and dependencies. | **orchestrator** | software-architect, agent-builder |
+| `delegation-handoffs` | How the orchestrator delegates tasks to CleanConnect experts, runs them in parallel, and passes results between them. | **orchestrator** | agent-builder |
+| `code-review` | Review a CleanConnect diff for correctness, clarity, architecture fit and project rules before it is proposed for approval. | **software-architect** | security-expert, qa-engineer, orchestrator |
+| `documentation` | Write and maintain CleanConnect docs in docs/ (decisions, schemas, flows, runbooks). | **software-architect** | orchestrator, agent-builder, supabase-integration-expert, mobile-pwa-expert, security-expert, agent-console-engineer, ui-designer-apple-liquid-glass, ux-designer-apple-hig, qa-engineer, netlify-engineer, payments-engineer |
+| `git-github-workflow` | Git and GitHub conventions for CleanConnect: commits, messages, main-branch flow, conflict handling. | **netlify-engineer** | agent-console-engineer, orchestrator, supabase-integration-expert, mobile-pwa-expert, payments-engineer |
+| `agent-prompt-design` | Write or improve a Claude Code subagent (.claude/agents/*.md) or skill (.claude/skills/*/SKILL.md) for the CleanConnect team. | **agent-builder** | orchestrator, agent-console-engineer |
+| `agent-evaluation` | Test CleanConnect agents and skills on sample tasks and turn failures into prompt improvements. | **agent-builder** | qa-engineer |
+| `claude-api` | Call the Claude Messages API from Netlify Functions with the official @anthropic-ai/sdk: models, streaming, tool use, refusals, caching, cost control. | **agent-console-engineer** | agent-builder, security-expert |
+| `github-rest-api` | Commit approved changes to the CleanConnect repo with the GitHub REST API and a fine-grained token: Git Data API atomic commits, Contents API, conflicts. | **agent-console-engineer** | security-expert, netlify-engineer |
+| `serverless-architecture` | Design CleanConnect features within D-001: static files + Netlify Functions + Supabase + Netlify Blobs, no other servers. | **software-architect** | netlify-engineer, agent-console-engineer, payments-engineer |
+| `netlify-functions` | Write Netlify Functions for CleanConnect: modern default-export handlers, config routes, streaming, background mode, limits, idempotency. | **netlify-engineer** | agent-console-engineer, payments-engineer, software-architect |
+| `netlify-platform` | Configure the Netlify platform for CleanConnect on the Free plan: netlify.toml, builds, ignore command, env vars, headers/CSP, Blobs, credits, rollbacks. | **netlify-engineer** | security-expert, agent-console-engineer |
+| `supabase-postgres-modeling` | Design CleanConnect's Supabase Postgres schema and migrations: tables, enums, keys, indexes, server-side price computation. | **supabase-integration-expert** | software-architect, payments-engineer |
+| `row-level-security` | Write and review Supabase Row Level Security policies for CleanConnect so the publishable key is safe in the browser. | **supabase-integration-expert** | security-expert, qa-engineer |
+| `supabase-auth-storage-realtime` | Implement Supabase Auth (email OTP / magic link, Google), Storage (before/after photos) and Realtime (booking status) in the CleanConnect PWA with supabase-js. | **supabase-integration-expert** | mobile-pwa-expert, security-expert |
+| `stripe-connect-payments` | Build CleanConnect payments with Stripe Connect in Netlify Functions: pro onboarding, checkout, 15% commission + 5% booking fee, payouts, refunds, webhooks. | **payments-engineer** | security-expert, supabase-integration-expert |
+| `frontend-engineering` | Build the CleanConnect front end: semantic HTML, modern CSS, vanilla JS modules (optionally bundled with Vite), supabase-js in the browser. | **mobile-pwa-expert** | agent-console-engineer, ui-designer-apple-liquid-glass, payments-engineer |
+| `pwa` | Make CleanConnect an installable PWA on iPhone and Android: manifest, service worker caching, install prompts, iOS Add to Home Screen hint, web push. | **mobile-pwa-expert** | netlify-engineer, qa-engineer |
+| `web-performance` | Keep CleanConnect fast on mid-range phones: Core Web Vitals budgets, bundle size, images, caching. | **mobile-pwa-expert** | netlify-engineer, ui-designer-apple-liquid-glass |
+| `capacitor` | Plan and build a Capacitor wrapper (phase 2) for the CleanConnect cleaner app: native push, background location, camera, App Store. | **mobile-pwa-expert** | software-architect |
+| `liquid-glass-visual-design` | Apple Liquid Glass visual language for CleanConnect: translucent layered materials, depth, typography, color, motion, light and dark. | **ui-designer-apple-liquid-glass** | ux-designer-apple-hig |
+| `design-system-tokens` | CleanConnect design tokens and component library as CSS custom properties: color, type, spacing, radius, elevation, glass, states. | **ui-designer-apple-liquid-glass** | mobile-pwa-expert, ux-designer-apple-hig |
+| `apple-hig` | Apply Apple Human Interface Guidelines to CleanConnect's web app: navigation, tab bars, sheets, controls, touch targets, platform conventions, accessibility. | **ux-designer-apple-hig** | ui-designer-apple-liquid-glass, mobile-pwa-expert |
+| `ux-research-flows` | Map CleanConnect user journeys and flows for homeowners, STR hosts, landlords, property managers, investors, cleaners and the console user; produce wireframes and acceptance criteria. | **ux-designer-apple-hig** | orchestrator |
+| `ux-writing-bilingual` | Write clear CleanConnect interface copy in English and Spanish (Haitian Creole later): labels, errors, empty states, notifications, translation-ready strings. | **ux-designer-apple-hig** | ui-designer-apple-liquid-glass, qa-engineer |
+| `accessibility-wcag` | Design and build CleanConnect to WCAG 2.2 AA: semantics, contrast, target size, focus, live regions, accessible authentication, reduced motion and transparency. | **ux-designer-apple-hig** | ui-designer-apple-liquid-glass, mobile-pwa-expert, qa-engineer |
+| `application-security` | Threat-model and secure CleanConnect: OWASP Top 10, the console password gate, sessions, CSRF, CSP, input validation, safe errors. | **security-expert** | agent-console-engineer, netlify-engineer, payments-engineer |
+| `secrets-management` | Keep CleanConnect secrets out of the browser, the repo and the logs: Netlify env vars, rotation, secret scanning, leak response. | **security-expert** | netlify-engineer, agent-console-engineer, payments-engineer |
+| `ai-agent-safety` | Keep the CleanConnect Agent Console safe: propose-only agents, path allow-list and deny-list, prompt-injection defenses, size limits, spend caps, audit log. | **security-expert** | agent-console-engineer, agent-builder |
+| `testing` | Test CleanConnect with Vitest (unit and integration with mocked Claude/GitHub/Stripe) and Playwright (mobile end-to-end against Deploy Previews or local netlify dev). | **qa-engineer** | supabase-integration-expert, mobile-pwa-expert, agent-console-engineer, payments-engineer, netlify-engineer |
+| `pgtap-database-tests` | Prove CleanConnect's RLS policies and database rules with pgTAP tests run by the Supabase CLI. | **qa-engineer** | supabase-integration-expert, security-expert |
+| `accessibility-testing` | Verify CleanConnect accessibility with axe-core in Playwright, keyboard passes, VoiceOver/TalkBack checks, zoom and contrast checks. | **qa-engineer** | ux-designer-apple-hig |
+| `cleaning-marketplace-business` | CleanConnect business context: South Florida segments, pricing, 15% commission + 5% booking fee, memberships, unit economics, LTV/CAC, competitors and risks. | **orchestrator** | payments-engineer, ux-designer-apple-hig, agent-builder |
 
 ## 3. Skills by agent
 
-| Agent | Skills (★ = lead) |
-|---|---|
-| orchestrator | ★Planning, ★Delegation, ★Marketplace business, Code review, Agent design, UX flows, Git workflow, Docs |
-| agent-builder | ★Agent/prompt design, ★Agent evaluation, Planning, Delegation, Claude API, AI agent safety, Marketplace business, Docs |
-| software-architect | ★Serverless architecture, ★Code review, ★Documentation, Planning, Netlify Functions, Supabase data modeling, Capacitor |
-| supabase-integration-expert | ★Postgres modeling, ★RLS, ★Auth/Storage/Realtime, Payments (data), pgTAP, Docs |
-| mobile-pwa-expert | ★Front-end, ★PWA, ★Performance, ★Capacitor, Auth/Realtime (client), Design tokens, HIG, Accessibility |
-| security-expert | ★App security, ★Secrets, ★AI agent safety, Code review, RLS, Claude API, GitHub API, Netlify platform, Payments, pgTAP |
-| agent-console-engineer | ★Claude API, ★GitHub REST API, Netlify Functions, Netlify platform, Serverless architecture, Front-end, Agent design, App security, Secrets, AI agent safety, Git workflow |
-| ui-designer-apple-liquid-glass (Sable) | ★Liquid Glass visual design, ★Design system, HIG, Front-end (CSS), Performance, UX writing, Accessibility |
-| ux-designer-apple-hig (Wren) | ★HIG, ★UX flows, ★UX writing/bilingual, ★Accessibility, Liquid Glass, Design system, Accessibility testing, Marketplace business |
-| qa-engineer | ★Testing, ★pgTAP, ★Accessibility testing, Code review, Agent evaluation, RLS, PWA, Accessibility, UX writing |
-| netlify-engineer | ★Netlify Functions, ★Netlify platform, ★Git workflow, Serverless architecture, PWA (headers/SW caching), Performance, GitHub API, App security, Secrets |
-| payments-engineer | ★Payments (Stripe Connect), Serverless architecture, Netlify Functions, Postgres modeling, Front-end (checkout), App security, Secrets, Marketplace business |
+| Agent | Model | Skills (★ = lead) |
+|---|---|---|
+| `orchestrator` | opus | ★planning-task-breakdown, ★delegation-handoffs, code-review, documentation, git-github-workflow, agent-prompt-design, ux-research-flows, ★cleaning-marketplace-business |
+| `agent-builder` | opus | planning-task-breakdown, delegation-handoffs, documentation, ★agent-prompt-design, ★agent-evaluation, claude-api, ai-agent-safety, cleaning-marketplace-business |
+| `software-architect` | opus | planning-task-breakdown, ★code-review, ★documentation, ★serverless-architecture, netlify-functions, supabase-postgres-modeling, capacitor |
+| `supabase-integration-expert` | sonnet | documentation, git-github-workflow, ★supabase-postgres-modeling, ★row-level-security, ★supabase-auth-storage-realtime, stripe-connect-payments, testing, pgtap-database-tests |
+| `mobile-pwa-expert` | sonnet | documentation, git-github-workflow, supabase-auth-storage-realtime, ★frontend-engineering, ★pwa, ★web-performance, ★capacitor, design-system-tokens, apple-hig, accessibility-wcag, testing |
+| `security-expert` | opus | code-review, documentation, claude-api, github-rest-api, netlify-platform, row-level-security, supabase-auth-storage-realtime, stripe-connect-payments, ★application-security, ★secrets-management, ★ai-agent-safety, pgtap-database-tests |
+| `agent-console-engineer` | opus | documentation, git-github-workflow, agent-prompt-design, ★claude-api, ★github-rest-api, serverless-architecture, netlify-functions, netlify-platform, frontend-engineering, application-security, secrets-management, ai-agent-safety, testing |
+| `ui-designer-apple-liquid-glass` | sonnet | documentation, frontend-engineering, web-performance, ★liquid-glass-visual-design, ★design-system-tokens, apple-hig, ux-writing-bilingual, accessibility-wcag |
+| `ux-designer-apple-hig` | sonnet | documentation, liquid-glass-visual-design, design-system-tokens, ★apple-hig, ★ux-research-flows, ★ux-writing-bilingual, ★accessibility-wcag, accessibility-testing, cleaning-marketplace-business |
+| `qa-engineer` | sonnet | code-review, documentation, agent-evaluation, row-level-security, pwa, ux-writing-bilingual, accessibility-wcag, ★testing, ★pgtap-database-tests, ★accessibility-testing |
+| `netlify-engineer` | sonnet | documentation, ★git-github-workflow, github-rest-api, serverless-architecture, ★netlify-functions, ★netlify-platform, pwa, web-performance, application-security, secrets-management, testing |
+| `payments-engineer` | sonnet | documentation, git-github-workflow, serverless-architecture, netlify-functions, supabase-postgres-modeling, ★stripe-connect-payments, frontend-engineering, application-security, secrets-management, testing, cleaning-marketplace-business |
 
 ## 4. How the team works together
 
-1. **orchestrator** receives a goal from the leader, asks **software-architect** for a design, and asks **ux-designer-apple-hig (Wren)** and **ui-designer-apple-liquid-glass (Sable)** for flows and visuals.
-2. The builders implement the work in their areas: **supabase-integration-expert**, **mobile-pwa-expert**, **agent-console-engineer**, **payments-engineer** and **netlify-engineer**.
-3. Every change goes through **security-expert** and **qa-engineer** before the leader approves it in the Agent Console. The commit to `main` then triggers a Netlify redeploy.
+1. **orchestrator** receives a goal from the leader and **runs experts in parallel**: first a design wave (**software-architect**, **ux-designer-apple-hig (Wren)** and **ui-designer-apple-liquid-glass (Sable)**).
+2. Then a build wave, in parallel on separate files: **supabase-integration-expert**, **mobile-pwa-expert**, **agent-console-engineer**, **payments-engineer** and **netlify-engineer**.
+3. Then a gate wave: **security-expert** and **qa-engineer** in parallel. Both must PASS before the leader approves in the Agent Console. Approval commits straight to `main` (D-002) and triggers a production deploy, which costs 15 of the Free plan's 300 monthly credits (D-003), so changes are batched.
 4. **agent-builder** reviews how each agent performed and proposes improvements to its `.claude/agents/` file. Those changes are committed **manually** by the leader, never through the Agent Console, because `.claude/**` is on the console's deny-list (doc 04).
+5. **All handoffs go through the orchestrator.** Only it has the `Agent` tool (every other agent has `disallowedTools: Agent`). Experts end with `Handoff → <agent-id>: …`, and the orchestrator briefs the next agent.

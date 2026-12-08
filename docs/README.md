@@ -13,7 +13,8 @@ These documents are the shared context for the team of expert agents that will b
 | 03 | [Architecture](03-architecture.md) | Static Netlify site + Functions + Supabase diagram, repo layout, `netlify.toml`, Netlify limits, Supabase schema and RLS policies, environment variables, payments plan |
 | 04 | [Agent Console](04-agent-console.md) | Listing `.claude/agents`, a streaming chat function calling the Claude API, propose → approve → commit → redeploy flow, security model (password gate, fine-grained token, path allow-list, rate limits), long jobs with background functions + Blobs |
 | 05 | [Testing and accessibility](05-testing-accessibility.md) | Test pyramid (Vitest, pgTAP RLS tests, Playwright mobile, Lighthouse CI, security scans), WCAG 2.2 AA checklist, accessibility testing plan |
-| — | [Expert roster](expert-roster.md) | The 12 agents that design, build, test, deploy and run CleanConnect, with one-line job descriptions and a shared-skills matrix |
+| — | [Decision log](decisions.md) | D-001 static PWA + Functions only · D-002 approve commits straight to `main` · D-003 Netlify Free plan (300 credits, 15 per deploy, 2 rate-limit rules) · D-004 fine-grained personal access token |
+| — | [Expert roster](expert-roster.md) | The 12 agents that design, build, test, deploy and run CleanConnect, with one-line job descriptions and a shared-skills matrix. They are built as project subagents in `.claude/agents/` and 33 project skills in `.claude/skills/`; the team rules are in [`CLAUDE.md`](../CLAUDE.md) |
 
 ## Key decisions at a glance
 
@@ -21,7 +22,7 @@ These documents are the shared context for the team of expert agents that will b
 - **Data and auth:** Supabase. The browser uses only the project URL and the `sb_publishable_…` key, which is safe because **RLS is on for every table**. The `sb_secret_…` key is never shipped to the browser.
 - **Server logic:** Netlify Functions. Secrets (Claude API key, GitHub token, console password hash, Stripe key) live only in Netlify environment variables.
 - **Time limits:** synchronous and streaming functions get 60 s; background functions get 15 min and return `202` immediately. Long agent jobs therefore run in background functions and report progress through Netlify Blobs.
-- **Agent changes:** agents only *propose* changes. A human approves a diff, the server re-validates it against a path allow-list, commits through the GitHub API with a fine-grained token limited to this one repository, and the push to `main` makes Netlify redeploy.
+- **Agent changes** (see the [decision log](decisions.md)): agents only *propose* changes. A human approves a diff, the server re-validates it against a path allow-list, commits **straight to `main`** through the GitHub API with a fine-grained personal access token limited to this one repository, and the push makes Netlify redeploy. The Netlify **Free** plan allows about 20 production deploys a month, so agents batch their changes.
 - **Default Claude model:** `claude-opus-5-5`, with `sonnet` → `claude-sonnet-5-5` and `haiku` → `claude-haiku-5-5` for cheaper agents.
 - **Business:** a 15% pro commission plus a 5% customer booking fee (≈ 20% take rate), memberships for homeowners, hosts and pros, ≈ $19 contribution per booking, an estimated ≈ 5–6× LTV:CAC, break-even in Year 3 in the base case, and a sample $1.5M seed at $10M post-money.
 

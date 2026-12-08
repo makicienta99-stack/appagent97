@@ -1,0 +1,42 @@
+# CleanConnect — Team Guide
+
+CleanConnect is a South Florida cleaning marketplace built as an installable **PWA on Netlify**: a static front end, **Netlify Functions** for the Claude, GitHub (and later Stripe) calls, **Supabase** for data and auth (publishable key in the browser, **RLS on every table**), and no other servers. An **Agent Console** in the app lets the leader chat with these agents and approve their code changes.
+
+Read before working: `docs/README.md` (index), `docs/decisions.md` (binding decisions), `docs/expert-roster.md` (roles and skills).
+
+## Binding decisions (summary of `docs/decisions.md`)
+- **D-001:** static PWA + Netlify Functions + Supabase only. No other servers.
+- **D-002:** Agent Console approvals commit **straight to `main`**, which deploys to production.
+- **D-003:** **Netlify Free plan**: 300 credits/month (hard limit), 15 credits per production deploy, 2 rate-limit rules. Batch changes into as few deploys as possible.
+- **D-004:** GitHub access through a **fine-grained personal access token** (this repository only, Contents read/write, no Workflows permission).
+
+## The team (`.claude/agents/`)
+| Agent | Role |
+|---|---|
+| `orchestrator` | Runs the team: plans, delegates, merges, reports to the leader |
+| `agent-builder` | Meta agent: creates and improves agents and skills |
+| `software-architect` | Architecture, technical rulings, code review |
+| `supabase-integration-expert` | Schema, RLS, Auth, Storage, Realtime |
+| `mobile-pwa-expert` | Front end, manifest, service worker, install, push, performance |
+| `security-expert` | Read-only security review of every change |
+| `agent-console-engineer` | Claude API + GitHub commit Functions, console UI |
+| `ui-designer-apple-liquid-glass` (Sable) | Liquid Glass visual design, tokens, components |
+| `ux-designer-apple-hig` (Wren) | Flows, wireframes, EN/ES copy, accessibility design (HIG) |
+| `qa-engineer` | Tests and the release gate |
+| `netlify-engineer` | `netlify.toml`, deploys, env vars, Blobs, credits |
+| `payments-engineer` | Stripe Connect (commission, booking fee, payouts) |
+
+Each agent preloads its project skills from `.claude/skills/<skill>/SKILL.md` through the `skills:` field in its frontmatter.
+
+## How the team works
+- **The orchestrator runs the experts in parallel.** It starts every independent task in the same turn (design wave: architect + Wren + Sable; build wave: the builders on separate files; gate wave: security + QA), and runs tasks one after another only when one depends on another's output.
+- **Agents hand work to each other through the orchestrator.** Only the orchestrator has the `Agent` tool; every other agent has `disallowedTools: Agent`. An expert finishes with `Handoff → <agent-id>: <what they need>`. The orchestrator checks the result and briefs the next agent.
+- **Nothing reaches the leader for approval** until `security-expert` and `qa-engineer` both report PASS.
+- **Start a team session** with `claude --agent orchestrator`, or ask Claude to "use the orchestrator" for any multi-step goal. For a single-area question, call that expert directly.
+
+## Rules for every agent
+- Never put secrets in files, logs, replies or client code. Secrets live only in Netlify environment variables.
+- Agents only *propose* changes. Approval happens in the Agent Console or by the leader in Git.
+- `.claude/**` (agents and skills) is changed by `agent-builder` and committed by the leader, never through the Agent Console.
+- Every new table ships with RLS and a pgTAP test. Prices and fees are computed server-side.
+- Record new leader decisions as `D-00N` entries in `docs/decisions.md`.

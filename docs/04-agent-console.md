@@ -184,7 +184,7 @@ The browser reads the response with `fetch` plus a `ReadableStream` reader (`Eve
 
 **Simpler alternative for single-file changes:** `PUT /repos/{owner}/{repo}/contents/{path}` with `message`, base64 `content`, the current blob `sha` (required when updating) and `branch`. GitHub warns that parallel create/update/delete calls on this endpoint conflict, so calls must be serial. A multi-file proposal would produce several commits and several deploys, which is why the Git Data API is preferred.
 
-**Safer variant (recommended once the team grows):** commit to a branch `agent/<proposal-id>` instead of `main`. Netlify builds a **Deploy Preview** for it, and **Approve** then merges it. The user sees the change live before it reaches production.
+**Decided ([D-002](decisions.md#d-002--approved-agent-changes-are-committed-straight-to-main)):** Approve commits **straight to `main`**. Each approval is one production deploy, which costs 15 of the Free plan's 300 monthly credits ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)), so agents batch related changes into one proposal. The branch + Deploy Preview variant (`agent/<proposal-id>`, Approve = merge) is deferred until there is more than one approver.
 
 ## 5. Security model
 
@@ -194,12 +194,12 @@ The browser reads the response with `fetch` plus a `ReadableStream` reader (`Eve
 | **Brute-force protection** | `config.rateLimit` on `console-login` (e.g. 5 requests / 60 s per IP), plus a failure counter in Blobs that locks out for 15 minutes after 10 failures |
 | **CSRF** | `SameSite=Strict` cookie + a required custom header + `Origin` check on every state-changing call |
 | **No secrets in the browser** | Claude key, GitHub token and password hash exist only in Netlify environment variables scoped to Functions. The browser gets only `agents.json` (no prompts) and SSE text. Error messages are generic, and upstream error bodies are never relayed |
-| **Fine-grained GitHub token** | Resource owner: you. **Repository access: "Only select repositories" → this one repository.** Permissions: **Contents: Read and write** (required by the contents/git endpoints) and Metadata: Read (mandatory). **No Workflows permission**, so the token cannot change `.github/workflows/*`, and **no** Administration, Secrets or Actions permissions. Expiration: 90 days, with a calendar reminder to rotate. Optionally add a branch ruleset that lets only this token's user push to `main` |
+| **Fine-grained GitHub token** ([D-004](decisions.md#d-004--github-access-via-a-fine-grained-personal-access-token)) | Resource owner: you. **Repository access: "Only select repositories" → this one repository.** Permissions: **Contents: Read and write** (required by the contents/git endpoints) and Metadata: Read (mandatory). **No Workflows permission**, so the token cannot change `.github/workflows/*`, and **no** Administration, Secrets or Actions permissions. Expiration: 90 days, with a calendar reminder to rotate. Optionally add a branch ruleset that lets only this token's user push to `main` |
 | **Path allow-list** (enforced in `validateProposal` and again at approval) | **Allow:** `public/**` (HTML/CSS/JS/images), `docs/**`, `supabase/migrations/**` (reviewed carefully: SQL can weaken RLS), `tests/**`. **Deny (always wins):** `.claude/**` (agents can't rewrite themselves), `netlify/functions/**` (agents can't change the console, the auth or the allow-list), `netlify.toml` (headers/CSP/redirects), `scripts/**` (they run at build time), `package.json` / lockfiles (supply chain), `.github/**`, `.env*`, any dotfile. Normalize each path first: reject absolute paths, `..`, backslashes, URL-encoded characters, NUL bytes and paths longer than 200 characters; reject a final path whose extension is not in `{.html,.css,.js,.mjs,.json,.md,.svg,.png,.webp,.sql,.txt}` |
 | **Size limits** | At most 10 files and 200 KB per proposal, and 100 KB per file |
 | **Content checks** | Reject proposals containing strings that look like secrets (`sk-ant-`, `github_pat_`, `sb_secret_`, private-key headers). Warn in the UI when `.js` changes add new external origins or `<script src=` |
 | **Prompt injection** | Agent output is untrusted. The model can only *propose*; a human reviews the diff; deny-listed paths are enforced in code, not in the prompt. Don't give agents tools that fetch arbitrary URLs. Treat repo files fed to agents as data |
-| **Rate limits and spend caps** | `config.rateLimit` per function (chat 20/min, approve 10/min); a daily token budget counter in Blobs (`AGENT_DAILY_TOKEN_BUDGET`) checked before every call; set a monthly spend limit on the Anthropic Console workspace that holds the key; `max_tokens` capped per agent |
+| **Rate limits and spend caps** | The Netlify Free plan allows only **2** `config.rateLimit` rules per project ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)): use them on `console-login` (5/min) and `agent-chat` (20/min). Every other endpoint (approve 10/min, job start 5/min, …) uses a per-IP-hash and per-session counter in Blobs; a daily token budget counter in Blobs (`AGENT_DAILY_TOKEN_BUDGET`) checked before every call; set a monthly spend limit on the Anthropic Console workspace that holds the key; `max_tokens` capped per agent |
 | **Audit log** | Append-only Blobs entries `{ts, ip_hash, action, agent, proposalId, commitSha}` for logins, proposals, approvals and rejections |
 | **Transport and headers** | HTTPS only; HSTS; strict CSP (`connect-src 'self'` for the console, which never talks to Claude or GitHub directly); `frame-ancestors 'none'`; `Cache-Control: no-store` on `/api/*`; the service worker never caches `/api/*` |
 | **Least data** | Don't send customer personal data to agents. Console chats are stored only in the browser (sessionStorage) unless you choose to persist them |
@@ -216,12 +216,14 @@ Prompt-caching the stable agent system prompts (`cache_control` on the system bl
 
 ## 7. Minimal endpoint list
 
+Rate limits marked *(platform)* use one of the 2 Netlify rules available on the Free plan; the others are enforced by Blobs counters inside the function.
+
 | Endpoint | Type | Auth | Rate limit |
 |---|---|---|---|
-| `POST /api/console-login` | sync | password | 5 / 60 s / IP |
+| `POST /api/console-login` | sync | password | 5 / 60 s / IP *(platform)* |
 | `POST /api/console-logout` | sync | session | — |
 | `GET /api/agents` | sync | session | 60 / 60 s |
-| `POST /api/agent-chat` | sync, streaming | session | 20 / 60 s |
+| `POST /api/agent-chat` | sync, streaming | session | 20 / 60 s *(platform)* |
 | `POST /api/agent-job-start` → `/api/agent-job` | sync → background | session → internal HMAC | 5 / 60 s |
 | `GET /api/job-status` | sync | session | 60 / 60 s |
 | `GET /api/file?path=` (for diffs; allow-listed paths only) | sync | session | 60 / 60 s |

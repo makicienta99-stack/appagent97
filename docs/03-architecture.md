@@ -5,7 +5,7 @@
 1. **Static first.** The PWA is static HTML/CSS/JS served from Netlify's CDN. No server renders pages.
 2. **The browser talks straight to Supabase** using only the **project URL** and the **publishable key** (`sb_publishable_…`). Supabase's docs describe this key as safe for public clients *because* access is enforced by Postgres Row Level Security (RLS). **RLS is turned on for every table, with no exceptions.**
 3. **Secrets live only in Netlify environment variables** and are read only inside Netlify Functions: the Claude API key, GitHub token, Stripe secret key and console password hash. The Supabase **secret key** (`sb_secret_…`, which bypasses RLS) is not needed for the MVP. If a function ever needs it, it stays server-side and is never sent to the browser.
-4. **Free tiers for the MVP:** Supabase Free (500 MB database, 50,000 monthly active users, 2 active projects, pauses after 1 week of inactivity) and Netlify's credit-based Free plan.
+4. **Free tiers for the MVP:** Supabase Free (500 MB database, 50,000 monthly active users, 2 active projects, pauses after 1 week of inactivity) and Netlify's credit-based Free plan: 300 credits/month with a hard limit, 15 credits per production deploy, and 2 rate-limit rules per project ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)).
 
 ## 2. Diagram
 
@@ -78,6 +78,9 @@
 [build]
   publish = "public"
   command = "node scripts/build-agents.mjs"
+  # Free plan: skip production builds (15 credits each) when nothing the site uses changed.
+  # Exit code 0 = skip the build. See docs/decisions.md D-003.
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ scripts/ .claude/agents/ netlify.toml package.json package-lock.json"
 
 [functions]
   directory = "netlify/functions"
@@ -113,7 +116,8 @@ Modern Netlify Functions can also declare their route in code with `export const
 | Streaming responses | Supported by returning a `ReadableStream`; 60-second limit, 20 MB response | `agent-chat` streams server-sent events (SSE) |
 | Background functions | `config.background = true` (or a `-background` filename suffix); **15-minute** limit; client gets an immediate `202`; return value discarded; retries after 1 and 2 minutes on error; available on credit-based plans including Free | Long agent jobs write results to Blobs. Make them **idempotent**, because retries happen |
 | Default memory | 1024 MB (configurable) | Enough |
-| Rate limiting | `config.rateLimit = { windowLimit, windowSize, aggregateBy: ["ip","domain"] }` in the function file (not `netlify.toml`); window up to 180 s | Protects the login and Claude endpoints |
+| Rate limiting | `config.rateLimit = { windowLimit, windowSize, aggregateBy: ["ip","domain"] }` in the function file (not `netlify.toml`); window up to 180 s; **Free plan: 2 rules per project** | Platform rules on `console-login` and `agent-chat`; Blobs counters elsewhere |
+| Credits (Free plan) | 300/month hard limit; production deploy 15; Deploy Previews 0; 2 per 10k requests; 20 per GB bandwidth | Batch agent changes; `ignore` builds for docs-only commits |
 | Environment variables | Set in the Netlify UI/CLI and read at runtime via `Netlify.env.get("NAME")` or `process.env.NAME`. Variables declared only in `netlify.toml` are build-time and not available to functions at runtime | Put all secrets in the UI, scoped to Functions |
 | Netlify Blobs | Key/value store via `getStore(name)`: `set/get/setJSON/get(key,{type:"json"})/list/delete`; eventual consistency by default, `consistency: "strong"` per store or call | Job status, proposals, rate counters, audit log |
 
