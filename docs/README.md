@@ -12,8 +12,8 @@ These documents are the shared context for the team of expert agents that will b
 | 02 | [PWA installability](02-pwa-installability.md) | Manifest and service worker requirements, iPhone vs. Android install behavior (incl. iOS 26 and web push), offline strategy, when to use Capacitor |
 | 03 | [Architecture](03-architecture.md) | Static Netlify site + Functions + Supabase diagram, repo layout, `netlify.toml`, Netlify limits, Supabase schema and RLS policies, environment variables, payments plan |
 | 04 | [Agent Console](04-agent-console.md) | Listing `.claude/agents`, a streaming chat function calling the Claude API, propose → approve → commit → redeploy flow, security model (password gate, fine-grained token, path allow-list, rate limits), long jobs with background functions + Blobs |
-| — | [Expert roster](expert-roster.md) | The 12 agents that design, build, test, deploy and run CleanConnect, with one-line job descriptions and a shared-skills matrix |
 | 05 | [Testing and accessibility](05-testing-accessibility.md) | Test pyramid (Vitest, pgTAP RLS tests, Playwright mobile, Lighthouse CI, security scans), WCAG 2.2 AA checklist, accessibility testing plan |
+| — | [Expert roster](expert-roster.md) | The 12 agents that design, build, test, deploy and run CleanConnect, with one-line job descriptions and a shared-skills matrix |
 
 ## Key decisions at a glance
 
