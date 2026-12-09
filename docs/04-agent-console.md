@@ -1,6 +1,6 @@
 # 04 — Agent Console: Design, Security, and Long-Running Jobs
 
-The Agent Console is a password-protected page in the deployed app (`/console`) that:
+The Agent Console is a password-protected web app on **its own Netlify project and its own web address** (`<name>.netlify.app`), separate from the customer site ([D-012](decisions.md#d-012--the-agent-console-is-a-separate-netlify-project-on-its-own-web-address)). Its code lives under `console/` in this repository, and the customer site contains no console page, function or secret. The hostname is kept out of the repository ([D-014](decisions.md#d-014--the-github-repository-stays-public)). The console:
 
 1. **lists every agent** in `.claude/agents/` with its name, model and personality;
 2. lets the user **chat with any agent**; the Claude API is called **only from a Netlify Function**, with the key in an environment variable;
@@ -21,10 +21,12 @@ tools: Read, Grep
 You are CleanConnect's pricing analyst. Read docs/01-business-model.md before answering...
 ```
 
-**Build step.** `scripts/build-agents.mjs` runs during the Netlify build. It parses every `.claude/agents/*.md` file and writes:
+**Build step.** `console/scripts/build-agents.mjs` runs during the **console project's** Netlify build. It parses every `../.claude/agents/*.md` file and writes:
 
-- `public/agents.json`, the public list: name, description, model, personality. **No system prompts.**
-- `netlify/functions/_generated/agents.server.json`, which contains the system prompts and is bundled only into functions.
+- `console/public/agents.json`, the agent list: name, description, model, personality. **No system prompts.** It is served only on the console origin.
+- `console/netlify/functions/_generated/agents.server.json`, which contains the system prompts and is bundled only into console functions.
+
+A change under `.claude/agents/` rebuilds only the console project (its `ignore` list), not the customer site.
 
 This way functions don't need filesystem access to the repo at runtime, and the browser never sees agent prompts.
 
@@ -42,10 +44,10 @@ The Console displays the resolved ID. Prices per million input/output tokens are
 ## 2. Request flow
 
 ```
-Browser (/console)                Netlify Functions                     External
-──────────────────                ─────────────────                     ────────
+Browser (console origin)          Console project Functions             External
+────────────────────────          ─────────────────────────             ────────
 POST /api/console-login ───────▶  verify scrypt hash, rate-limit
-        ◀── Set-Cookie: cc_console=<HMAC-signed, 8h>; HttpOnly; Secure; SameSite=Strict
+        ◀── Set-Cookie: __Host-cc_console=<HMAC-signed, 8h>; HttpOnly; Secure; SameSite=Strict; Path=/
 GET  /api/agents ──────────────▶  require session → agents.json
 POST /api/agent-chat (SSE) ────▶  require session, budget check ──────▶ Claude Messages API
         ◀── text deltas streamed                                        (stream: true)
@@ -53,15 +55,18 @@ POST /api/agent-chat (SSE) ────▶  require session, budget check ──
                                                      function validated it and saved it to Blobs)
 GET  /api/proposals ───────────▶  require session → pending proposals,
                                   review verdicts, "deploys N/20"
-POST /api/proposal-approve ────▶  require session + CSRF header,
-     {proposalIds[], ...}         deploy-limit check (D-007),
+POST /api/proposal-approve ────▶  require session + CSRF header + Origin,
+     {proposalIds[], password,    password re-entry (D-011),
+      ...}                        deploy-limit check (D-007),
                                   reload every proposal from Blobs,
                                   check security + QA PASS on each,
                                   re-validate all ────────────────────▶ GitHub REST API
                                   one commit to main ◀───────────────── new commit SHA
                                                                          │ push to main
                                                                          ▼
-                                                                Netlify builds + deploys
+                                                  customer project builds + deploys
+                                                  (console project skips: its paths
+                                                   are deny-listed for agents, D-012)
 ```
 
 ## 3. Calling Claude from a Netlify Function (TypeScript)
@@ -75,7 +80,7 @@ Key decisions, following the Claude API docs:
 - Parse tool input as JSON and **validate it against the schema ourselves** before using it.
 
 ```ts
-// netlify/functions/agent-chat.mts
+// console/netlify/functions/agent-chat.mts
 import Anthropic from "@anthropic-ai/sdk";
 import type { Config, Context } from "@netlify/functions";
 import { requireSession, checkBudget, recordUsage } from "./_lib/auth.ts";
@@ -176,7 +181,8 @@ The browser reads the response with `fetch` plus a `ReadableStream` reader (`Eve
    - **Approve stays disabled** until `security-expert` and `qa-engineer` have both recorded **PASS** for every selected proposal, and while two selected proposals change the same file.
    - Verdicts are stored on the proposal record in Blobs and written **only server-side**: `agent-chat` gives those two agents a `record_review` tool (`{proposalId, verdict: "PASS" | "FAIL", notes}`) and saves the result. The browser can't set a verdict ([D-010](decisions.md#d-010--review-verdicts-test-files-and-batch-size)). A console QA verdict is a diff review only; the test gates are the Netlify build and CI (D-008).
 2. `POST /api/proposal-approve {proposalIds: [...], acknowledgeWarning?, override?}`:
-   - requires the session cookie **and** a custom header (`X-CC-CSRF` with the token from login), and checks that `Origin` is the site origin;
+   - requires the session cookie **and** a custom header (`X-CC-CSRF` with the token from login), and checks that `Origin` equals the console's own origin (`new URL(context.site.url).origin`; no hostname is hard-coded, D-012);
+   - checks the re-entered console password against `CONSOLE_PASSWORD_HASH` before any other work ([D-011](decisions.md#d-011--password-required-at-every-approve));
    - **deploy-limit check (D-007)** against the monthly counter (see below): from 14 the request must carry `acknowledgeWarning: true`; at 20 it is refused unless `override` carries the re-entered console password and the typed confirmation;
    - loads **every** proposal **from Blobs** (never from the request body, so the browser cannot change approved content) and checks that each is `pending` and younger than 24 hours;
    - checks **server-side** that each proposal has a recorded PASS from both `security-expert` and `qa-engineer` (it doesn't trust the button state);
@@ -191,9 +197,9 @@ The browser reads the response with `fetch` plus a `ReadableStream` reader (`Eve
      4. `POST /repos/{o}/{r}/git/commits` with a message listing every proposal id and agent (`agent(<name>): <summary> [<proposal-id>]`, one line each), plus the `Approved-by:` trailer
      5. `PATCH /repos/{o}/{r}/git/refs/heads/main` with the new SHA (non-force, so the update fails if `main` moved; then the batch is refused and the proposals must be refreshed and reviewed again, per D-002)
    - increments the deploy counter, marks every proposal `committed` with the commit SHA, and writes one audit-log entry listing all proposal ids.
-3. Netlify's continuous deployment builds the push to `main`; the build runs the required tests and publishes only if they pass ([D-008](decisions.md#d-008--tests-run-in-the-netlify-build-github-actions-ci-is-added-by-hand)). The console can link to the deploy, or poll the Netlify API with a read-only token (optional).
+3. Netlify's continuous deployment runs both projects' `ignore` commands on the push to `main`. Approved proposals only touch agent-allowed paths, which are never in the console's list, so **only the customer site builds** (or nothing, for a `docs/`, `supabase/` or `tests/`-only batch). The build runs the required tests and publishes only if they pass ([D-008](decisions.md#d-008--tests-run-in-the-netlify-build-github-actions-ci-is-added-by-hand)). The console can link to the deploy, or poll the Netlify API with a read-only token (optional).
 
-**Monthly deploy counter ([D-007](decisions.md#d-007--monthly-production-deploy-limit-warn-at-14-stop-at-20)).** `proposal-approve` keeps the count of production deploys in a Netlify Blobs store (`deploys`, one key per billing month, `consistency: "strong"`), so it resets when a new billing month starts. It is incremented only after the ref update succeeds.
+**Monthly deploy counter ([D-007](decisions.md#d-007--monthly-production-deploy-limit-warn-at-14-stop-at-20)).** `proposal-approve` keeps the count of production deploys in a Netlify Blobs store (`deploys`, one key per billing month, `consistency: "strong"`), so it resets when a new billing month starts. It is incremented only after the ref update succeeds, and **only if the batch touches a customer build path** (the same list as the customer `ignore` command, kept in one constant in `console/netlify/functions/_lib/deploys.ts` with a test that compares it with `netlify.toml`). A `docs/`-only batch costs no credits and doesn't count. The Blobs store lives on the console project (Blobs are per project, D-012).
 
 | Count before Approve | Behavior |
 |---|---|
@@ -201,7 +207,7 @@ The browser reads the response with `fetch` plus a `ReadableStream` reader (`Eve
 | 14–19 | Soft warning on every Approve; the leader must acknowledge it, and the server requires `acknowledgeWarning: true` |
 | 20 or more | **Hard stop.** Refused unless the leader gives a separate manual authorization: the **console password re-entered** (checked like login, counting toward the same failure lockout) **plus a typed confirmation phrase**. Each override is written to the audit log |
 
-The counter only sees console commits. The leader's own pushes and `agent-builder` changes also cost credits, so `netlify-engineer` reconciles the counter with the Netlify usage dashboard every release (D-007). Past 20 deploys, the Free plan's credits are used up: the override is for when the leader has bought more credits or upgraded, not a way around the plan limit.
+The counter only sees console commits. The leader's own pushes, **console-project deploys** (leader commits under `console/`, `agent-builder` changes under `.claude/agents/`) and any push that changes both trees (2 deploys, 30 credits) also cost credits from the same team pool (assumed per team, to confirm), so `netlify-engineer` reconciles the counter with the Netlify usage dashboard every release (D-007). Past 20 deploys, the Free plan's credits are used up: the override is for when the leader has bought more credits or upgraded, not a way around the plan limit.
 
 **Simpler alternative for single-file changes:** `PUT /repos/{owner}/{repo}/contents/{path}` with `message`, base64 `content`, the current blob `sha` (required when updating) and `branch`. GitHub warns that parallel create/update/delete calls on this endpoint conflict, so calls must be serial. A multi-file proposal would produce several commits and several deploys, which is why the Git Data API is preferred.
 
@@ -211,18 +217,19 @@ The counter only sees console commits. The leader's own pushes and `agent-builde
 
 | Control | Implementation |
 |---|---|
-| **Password gate** | Only a **scrypt hash** of the password is stored (`CONSOLE_PASSWORD_HASH`, using Node's `crypto.scrypt` with a random salt). Compare with `crypto.timingSafeEqual`. On success, set an HMAC-signed cookie (`SESSION_SECRET`): `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`. Every console function verifies the signature and expiry server-side. The page must allow pasting and password managers (WCAG 2.2 *Accessible Authentication*). **Upgrade path:** replace the shared password with Supabase Auth plus an `admin` role check and TOTP MFA |
+| **Origin isolation ([D-012](decisions.md#d-012--the-agent-console-is-a-separate-netlify-project-on-its-own-web-address))** | The console is a separate Netlify project on its own `<name>.netlify.app` host. `netlify.app` is on the Public Suffix List, so the console is a different **origin and site** from the customer app. Agent-writable customer JavaScript can't read the console's pages, can't share its service worker or storage, and can't send its `SameSite=Strict` cookie. The console has no service worker or manifest, and it sends `Cross-Origin-Opener-Policy: same-origin` and `frame-ancestors 'none'`. Console secrets, functions, Blobs and rate-limit rules exist only on the console project |
+| **Password gate** | Only a **scrypt hash** of the password is stored (`CONSOLE_PASSWORD_HASH`, using Node's `crypto.scrypt` with a random salt). Compare with `crypto.timingSafeEqual`. On success, set an HMAC-signed cookie (`SESSION_SECRET`) named **`__Host-cc_console`**: `HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`, with **no `Domain`** attribute (the `__Host-` prefix makes the browser enforce this), so it is bound to the console host only (D-012). Every console function verifies the signature and expiry server-side. The page must allow pasting and password managers (WCAG 2.2 *Accessible Authentication*). **Upgrade path:** replace the shared password with Supabase Auth plus an `admin` role check and TOTP MFA |
 | **Brute-force protection** | `config.rateLimit` on `console-login` (e.g. 5 requests / 60 s per IP), plus a failure counter in Blobs that locks out for 15 minutes after 10 failures |
-| **CSRF** | `SameSite=Strict` cookie + a required custom header + `Origin` check on every state-changing call |
+| **CSRF** | Cross-site `SameSite=Strict` cookie + a required custom header (`X-CC-CSRF`, which forces a CORS preflight; console functions never send `Access-Control-Allow-*`) + `Origin` equal to `context.site.url` on every state-changing call + password re-entry at Approve (D-011) |
 | **No secrets in the browser** | Claude key, GitHub token and password hash exist only in Netlify environment variables scoped to Functions. The browser gets only `agents.json` (no prompts) and SSE text. Error messages are generic, and upstream error bodies are never relayed |
 | **Fine-grained GitHub token** ([D-004](decisions.md#d-004--github-access-via-a-fine-grained-personal-access-token)) | Resource owner: you. **Repository access: "Only select repositories" → this one repository.** Permissions: **Contents: Read and write** (required by the contents/git endpoints) and Metadata: Read (mandatory). **No Workflows permission**, so the token cannot change `.github/workflows/*`, and **no** Administration, Secrets or Actions permissions. Expiration: 90 days, with a calendar reminder to rotate. Optionally add a branch ruleset that lets only this token's user push to `main` |
-| **Path allow-list** (enforced in `validateProposal` and again at approval) | **Allow:** `public/**` (HTML/CSS/JS/images), `docs/**`, `supabase/migrations/**` (the security-expert checks every migration for RLS, grant and `security definer` changes before it is shown for approval, D-005), `supabase/tests/**` (pgTAP, D-010), `tests/**`. **Deny (always wins, [D-005](decisions.md#d-005--agents-may-not-change-the-files-that-protect-the-approval-process)):** `public/console.html`, `public/js/console*.js`, `public/css/console*.css` (the console UI could otherwise call Approve itself), `public/sw.js` (a bad service worker reaches every installed phone), `public/_headers`, `public/_redirects` (they could weaken the CSP or reroute `/api/*`), `.claude/**` (agents can't rewrite themselves), `netlify/functions/**` (agents can't change the console, the auth or the allow-list), `netlify.toml` (headers/CSP/redirects), `scripts/**` (they run at build time), `package.json` / lockfiles (supply chain), `.github/**`, `.env*`, any dotfile. A proposal that touches any denied path is rejected as a whole, never partly applied. Normalize each path first: reject absolute paths, `..`, backslashes, URL-encoded characters, NUL bytes and paths longer than 200 characters; reject a final path whose extension is not in `{.html,.css,.js,.mjs,.json,.md,.svg,.png,.webp,.sql,.txt}` |
+| **Path allow-list** (enforced in `validateProposal` and again at approval) | **Allow:** `public/**` (HTML/CSS/JS/images), `docs/**`, `supabase/migrations/**` (the security-expert checks every migration for RLS, grant and `security definer` changes before it is shown for approval, D-005), `supabase/tests/**` (pgTAP, D-010), `tests/**`. **Deny (always wins, [D-005](decisions.md#d-005--agents-may-not-change-the-files-that-protect-the-approval-process), [D-012](decisions.md#d-012--the-agent-console-is-a-separate-netlify-project-on-its-own-web-address)):** **`console/**`** (the whole console project: UI, functions, `console/netlify.toml`, `console/package.json` and lockfile, build scripts, tests), `public/console.html`, `public/js/console*.js`, `public/css/console*.css` (the console no longer lives there, and these stay denied so no console look-alike can appear on the customer site), `public/sw.js` (a bad service worker reaches every installed phone), `public/_headers`, `public/_redirects` (they could weaken the CSP or reroute `/api/*`), `.claude/**` (agents can't rewrite themselves), `netlify/functions/**` (customer server code, Stripe in phase 2), `netlify.toml` (headers/CSP/redirects), `scripts/**` (they run at build time), `package.json` / lockfiles (supply chain), `.github/**`, `.env*`, any dotfile. A proposal that touches any denied path is rejected as a whole, never partly applied. Normalize each path first: reject absolute paths, `..`, backslashes, URL-encoded characters, NUL bytes and paths longer than 200 characters; reject a final path whose extension is not in `{.html,.css,.js,.mjs,.json,.md,.svg,.png,.webp,.sql,.txt}` |
 | **Size limits** | At most 10 files and 200 KB per proposal, and 100 KB per file |
 | **Content checks** | Reject proposals containing strings that look like secrets (`sk-ant-`, `github_pat_`, `sb_secret_`, private-key headers). Warn in the UI when `.js` changes add new external origins or `<script src=` |
 | **Prompt injection** | Agent output is untrusted. The model can only *propose*; a human reviews the diff; deny-listed paths are enforced in code, not in the prompt. Don't give agents tools that fetch arbitrary URLs. Treat repo files fed to agents as data |
-| **Rate limits and spend caps** | The Netlify Free plan allows only **2** `config.rateLimit` rules per project ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)): use them on `console-login` (5/min) and `agent-chat` (20/min). Every other endpoint (approve 10/min, job start 5/min, …) uses a per-IP-hash and per-session counter in Blobs; a daily token budget counter in Blobs (`AGENT_DAILY_TOKEN_BUDGET`) checked before every call; set a monthly spend limit on the Anthropic Console workspace that holds the key; `max_tokens` capped per agent |
+| **Rate limits and spend caps** | The Netlify Free plan allows only **2** `config.rateLimit` rules per project ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)). The console project uses its 2 on `console-login` (5/min) and `agent-chat` (20/min) (D-012). Every other endpoint (approve 10/min, job start 5/min, …) uses a per-IP-hash and per-session counter in Blobs; a daily token budget counter in Blobs (`AGENT_DAILY_TOKEN_BUDGET`) checked before every call; set a monthly spend limit on the Anthropic Console workspace that holds the key; `max_tokens` capped per agent |
 | **Audit log** | Append-only Blobs entries `{ts, ip_hash, action, agent, proposalIds, commitSha}` for logins, proposals, review verdicts, approvals (one entry per batch), rejections, deploy-limit warnings acknowledged and deploy-limit overrides (D-007) |
-| **Transport and headers** | HTTPS only; HSTS; strict CSP (`connect-src 'self'` for the console, which never talks to Claude or GitHub directly); `frame-ancestors 'none'`; `Cache-Control: no-store` on `/api/*`; the service worker never caches `/api/*` |
+| **Transport and headers** | HTTPS only; HSTS; console CSP `default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'` (the console never talks to Claude or GitHub directly); `Cross-Origin-Opener-Policy: same-origin`; `Referrer-Policy: no-referrer`; `Cache-Control: no-store` on every console page and function response (functions set their own headers, because `netlify.toml` headers don't apply to them). The customer site's CSP never lists the console origin, and its service worker never caches `/api/*` |
 | **Least data** | Don't send customer personal data to agents. Console chats are stored only in the browser (sessionStorage) unless you choose to persist them |
 
 ## 6. Handling long agent jobs within Netlify's time limits
@@ -237,7 +244,7 @@ Prompt-caching the stable agent system prompts (`cache_control` on the system bl
 
 ## 7. Minimal endpoint list
 
-Rate limits marked *(platform)* use one of the 2 Netlify rules available on the Free plan; the others are enforced by Blobs counters inside the function.
+Every endpoint below exists **only on the console project's origin** (`console/netlify/functions/`, D-012). On the customer domain these paths return 404. Rate limits marked *(platform)* use the console project's 2 Netlify rules on the Free plan. The customer project has its own 2, which are unassigned. The other limits are enforced by Blobs counters inside the function.
 
 | Endpoint | Type | Auth | Rate limit |
 |---|---|---|---|
@@ -249,7 +256,7 @@ Rate limits marked *(platform)* use one of the 2 Netlify rules available on the 
 | `GET /api/job-status` | sync | session | 60 / 60 s |
 | `GET /api/file?path=` (for diffs; allow-listed paths only) | sync | session | 60 / 60 s |
 | `GET /api/proposals` (pending proposals, review verdicts, deploy count) | sync | session | 60 / 60 s |
-| `POST /api/proposal-approve` (one or more `proposalIds`) / `-reject` | sync | session + CSRF (+ password re-entry for a D-007 override) | 10 / 60 s |
+| `POST /api/proposal-approve` (one or more `proposalIds`) / `-reject` | sync | session + CSRF + Origin + password re-entry on every Approve (D-011); a D-007 override also needs the typed confirmation | 10 / 60 s |
 
 ## Sources
 
@@ -264,6 +271,9 @@ Rate limits marked *(platform)* use one of the 2 Netlify rules available on the 
 - Netlify rate limiting — https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/
 - Netlify Blobs — https://docs.netlify.com/build/data-and-storage/netlify-blobs/
 - Netlify environment variables — https://docs.netlify.com/build/functions/environment-variables/
+- Netlify monorepos (base directory, several projects from one repo) — https://docs.netlify.com/build/configure-builds/monorepos/
+- Public Suffix List (`netlify.app`) — https://publicsuffix.org/list/
+- MDN, `Set-Cookie` (`__Host-` prefix, `SameSite`) — https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie
 - GitHub REST, repository contents (create/update file; serial-use warning) — https://docs.github.com/en/rest/repos/contents
 - GitHub REST, Git database (trees, commits, refs) — https://docs.github.com/en/rest/git
 - GitHub, managing fine-grained personal access tokens — https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens

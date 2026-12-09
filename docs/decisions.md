@@ -120,6 +120,28 @@ Decisions made by the project leader. Each entry records what we chose, the reas
 - **Why:** a stolen session cookie, or any script running in the leader's browser, must not be enough to push code to production (security review R5).
 - **Consequences:** Wrong passwords at Approve count toward the same lockout as `console-login`. The password is sent only in the POST body over HTTPS, never stored in the browser, and never logged. The D-007 override additionally needs the typed confirmation.
 
+## D-012 — The Agent Console is a separate Netlify project on its own web address
+
+- **Date:** 2026-12-09
+- **Decision:** The leader decided that the Agent Console gets its own web address, isolated from the customer app, with its own authentication and security controls. Architecture (software-architect):
+  - **Two Netlify projects, one repository, one `main`.** The **customer site** builds from the repository root (`public/`, `netlify/functions/`, `netlify.toml`, root `package.json`) and contains **no console page, console function or console secret**. The **console site** is a second Netlify project in the same Netlify team with **base directory `console/`**: its own `console/netlify.toml`, `console/public/`, `console/netlify/functions/`, `console/package.json`, `console/tests/`, environment variables, Blobs stores and rate-limit rules.
+  - **Address:** the console is served from its own `<name>.netlify.app` hostname, **not** from a subdomain of the customer domain. `netlify.app` is on the Public Suffix List, so the two sites are different origins **and different sites**: the browser never sends the console's `SameSite=Strict` cookie on any request a customer page starts. The hostname is never written in a repo file (D-014). Functions read their own origin from `context.site.url`.
+  - **Session cookie:** `__Host-cc_console` (`Secure; HttpOnly; SameSite=Strict; Path=/`, no `Domain`), so it is bound to the console host only.
+  - **Rejected:** (b) a subdomain alias on the same project, because the same deploy would serve the agent-writable `public/**` on the console host and the console functions and secrets on the customer host, so nothing is isolated. Also rejected for now: a `console.<customer-domain>` subdomain on the second project. It works, but it is *same-site* with the customer app, so `SameSite=Strict` no longer helps and only the Origin and custom-header checks remain. Using one later needs a new decision.
+- **Why:** security review F7. The console shared an origin with agent-writable `public/**` JavaScript, so any agent-written script running while the leader was logged in could call `/api/*` with the leader's cookie. A separate project on a separate site removes that path in the browser and the platform, not only in our code. A second Netlify project is still static files plus Functions (D-001), so there is no new server, provider or paid service.
+- **Consequences:**
+  - **Deny-list additions (D-005 still applies; deny always wins):** `console/**`, the whole console project (UI, functions, `console/netlify.toml`, `console/package.json` and lockfile, build scripts, tests). The D-005 entries `public/console.html`, `public/js/console*.js` and `public/css/console*.css` stay denied, so nobody can rebuild a console look-alike on the customer site. Every agent-writable path is outside `console/` and `.claude/`, so **an approved proposal can never trigger a console build or change console code**.
+  - **Secrets:** `ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` exist **only on the console project**. They are set at project level (never as team-shared variables), for the Production context, with Functions scope and "Contains secret values" ticked (D-014). The customer project holds only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, plus the Stripe keys in phase 2.
+  - **Rate limits:** each project has its own 2 rules (D-003 says "per project"). The console project uses them on `console-login` and `agent-chat`. The customer project's 2 rules are unassigned (a candidate is Stripe checkout in phase 2).
+  - **Credits:** both projects draw from the same 300 monthly credits, which are assumed to be per team (to confirm). Each project therefore has its own `ignore` command, so that one push to `main` doesn't build both and cost 30 credits:
+    - customer (`netlify.toml`): `git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ scripts/ netlify.toml package.json package-lock.json`
+    - console (`console/netlify.toml`, runs in `console/`): `git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../.claude/agents/`
+    - The two lists share no path, so every commit deploys at most one project unless it touches both trees. An Approve deploys only the customer site. Leader commits under `console/` and `agent-builder` changes under `.claude/agents/` deploy only the console. The D-007 count and the `netlify-engineer` reconciliation cover **both** projects.
+  - **Blobs are per project**, so proposals, verdicts, the deploy counter, rate counters and the audit log live on the console project, out of reach of customer-site code.
+  - **Console site settings:** strict CSP (`connect-src 'self'`), `frame-ancestors 'none'`, `Cross-Origin-Opener-Policy: same-origin`, `Cache-Control: no-store` on every function response, no service worker and no manifest (not installable). Deploy Previews and branch deploys are off for this project.
+  - The checks inside the console stay as a second layer: the `Origin` check, the `X-CC-CSRF` header and the D-011 password at every Approve.
+- **Open items (`netlify-engineer`):** confirm that the 300 credits are per team and shared by both projects; confirm that Free allows a second project with its own 2 rate-limit rules; confirm that base directory `console/` installs `console/package.json` and that `console/scripts/build-agents.mjs` can read `../.claude/agents/`; check what the `ignore` command does on a project's first build (trigger it by hand if it is skipped) and that skipped builds cost 0; verify Netlify's statement that failed production deploys use no credits, which closes the D-008 open item.
+
 ## D-013 — Database migrations are applied manually by the leader
 
 - **Date:** 2026-12-09
@@ -150,3 +172,7 @@ Decisions made by the project leader. Each entry records what we chose, the reas
 - Netlify ignore builds — https://docs.netlify.com/build/configure-builds/ignore-builds/
 - GitHub, fine-grained personal access tokens — https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
 - GitHub REST, repository contents (permissions) — https://docs.github.com/en/rest/repos/contents
+- Netlify monorepos / base directory — https://docs.netlify.com/build/configure-builds/monorepos/
+- Netlify credits and failed deploys (billing FAQ) — https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/billing-faq-for-credit-based-plans/
+- Public Suffix List (`netlify.app` makes each project its own site) — https://publicsuffix.org/list/
+- MDN, cookie prefixes (`__Host-`) and `SameSite` — https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie

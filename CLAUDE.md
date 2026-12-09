@@ -16,6 +16,7 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 - **D-009:** Supabase Free during development. Reassess Pro before launch.
 - **D-010:** only the server records review verdicts (`record_review`, security + QA only). Agents may add pgTAP tests in `supabase/tests/`. A batch is capped at 20 files.
 - **D-011:** every Approve requires re-entering the console password, even with an active session.
+- **D-012:** the Agent Console is a **separate Netlify project** (`console/` folder, its own `netlify.app` address, secrets, Blobs and rate limits). Agents can never change `console/**`.
 - **D-013:** only the leader applies database migrations to production, by hand. Agents only prepare migration files.
 - **D-014:** the repo stays public. No secrets or private data in any file; Netlify secrets are set for Production only; fork previews and branch deploys are off.
 
