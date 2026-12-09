@@ -19,6 +19,7 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 - **D-012:** the Agent Console is a **separate Netlify project** (`console/` folder, its own `netlify.app` address, secrets, Blobs and rate limits). Agents can never change `console/**`.
 - **D-013:** only the leader applies database migrations to production, by hand. Agents only prepare migration files.
 - **D-014:** the repo stays public. No secrets or private data in any file; Netlify secrets are set for Production only; fork previews and branch deploys are off.
+- **D-015:** both projects' `ignore` commands are guarded so a first build always runs. The deploy counter counts only successful production deploys and resets per Netlify billing cycle.
 
 ## The team (`.claude/agents/`)
 | Agent | Role |

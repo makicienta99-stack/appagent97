@@ -161,6 +161,44 @@ Decisions made by the project leader. Each entry records what we chose, the reas
   - GitHub: a ruleset on `main` blocks force pushes and deletion; secret scanning and push protection stay on; Dependabot security updates on. CI workflows use `permissions: contents: read`, hold no secrets, and never use `pull_request_target`.
 - **Revisit when:** production has paying customers, or a file must hold something that cannot be public.
 
+## D-015 — Guarded `ignore` commands; the deploy counter counts successful production deploys only
+
+- **Date:** 2026-12-09
+- **Decision:** The leader approved `netlify-engineer`'s fix. It **supersedes the two `ignore` command lines in D-012** (customer and console). Every other part of D-012 still applies. Both projects use a guarded command that builds whenever there is no earlier build to compare with:
+  - customer (`netlify.toml`, runs at the repository root):
+    ```sh
+    [ -n "$CACHED_COMMIT_REF" ] && [ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ scripts/ netlify.toml package.json package-lock.json
+    ```
+  - console (`console/netlify.toml`, runs in `console/`):
+    ```sh
+    [ -n "$CACHED_COMMIT_REF" ] && [ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../.claude/agents/
+    ```
+  - The path lists are unchanged from D-012 and still share no path. In `netlify.toml`, write each command as a TOML literal string in single quotes (`ignore = '…'`), so the double quotes need no escaping.
+- **Why:** Netlify skips the build when the `ignore` command exits 0. On a project's first build, `$CACHED_COMMIT_REF` is empty. The unquoted variable then drops out, so `git diff` compares the working tree with the commit, finds no change in a clean clone, exits 0, and the build is **skipped**. A new project might never deploy. The same happens when `$CACHED_COMMIT_REF` equals `$COMMIT_REF` (for example, a redeploy of the same commit). With the guard, either case makes the command exit 1, so the project builds.
+- **Tested** (scratch repository, `sh` and `bash`, commands parsed from the TOML literal strings, by `software-architect`. `netlify-engineer`'s separate test of the first-build, equal-ref, `public/` and `docs/`-only cases gave the same results):
+
+  | Case | Customer | Console |
+  |---|---|---|
+  | `$CACHED_COMMIT_REF` unset (first build) | builds | builds |
+  | equal refs | builds | builds |
+  | `public/` change | builds | skips |
+  | `console/` change | skips | builds |
+  | `.claude/agents/` change | skips | builds |
+  | `docs/`-only change | skips | skips |
+  | cached ref missing from the clone (`git diff` exits 128) | builds | builds |
+
+  The old, unguarded commands **skipped** both the unset and the equal-ref cases on both projects.
+- **Deploy counter (refines D-007):** the D-007 count includes **only successful production deploys**. Failed builds and rollbacks don't count. The monthly reset follows the **Netlify billing cycle start**, not the calendar month.
+- **D-008 open item (failed builds cost credits?):** **provisionally answered: failed builds and rollbacks cost 0 credits; verify on the official page.** Source: a search summary of Netlify's "How credits work" page (see Sources). Nobody has read the page itself yet. Until someone does, treat this as an assumption.
+- **Consequences:**
+  - A brand-new or reconnected project, a manual "Trigger deploy" and a redeploy of the same commit now build, and each costs 15 credits. That is intended: every one of them is a deliberate action.
+  - If the cached commit is missing from the clone, `git diff` fails and the project builds. Failing safe costs one deploy and never leaves the site stale.
+  - `proposal-approve` still increments the counter after the ref update, before the build result is known. That can overcount a failed build, which errs on the safe side. During reconciliation each release, `netlify-engineer` sets the counter to the number of successful production deploys shown in the Netlify dashboard for the current billing cycle.
+  - The shared path constant in `console/netlify/functions/_lib/deploys.ts` (see [04-agent-console.md](04-agent-console.md)) still holds only the customer path list. Its test compares that list with the path list in the customer `ignore` command.
+- **Open items:**
+  - **Leader:** confirm the billing cycle start date in the Netlify billing UI. The counter's reset date is set from it.
+  - **`netlify-engineer`:** read Netlify's official "How credits work" page to confirm that failed production deploys and rollbacks use 0 credits, then close the D-008 item. Also confirm that skipped builds cost 0 (still open from D-012).
+
 ---
 
 ## Sources

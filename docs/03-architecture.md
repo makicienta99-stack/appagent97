@@ -6,7 +6,7 @@
 2. **The browser talks straight to Supabase** using only the **project URL** and the **publishable key** (`sb_publishable_…`). Supabase's docs describe this key as safe for public clients *because* access is enforced by Postgres Row Level Security (RLS). **RLS is turned on for every table, with no exceptions.**
 3. **Secrets live only in Netlify environment variables** and are read only inside Netlify Functions. The Claude API key, GitHub token, console password hash and session secret live **only on the console project**, and the Stripe secret key (phase 2) only on the customer project. The Supabase **secret key** (`sb_secret_…`, which bypasses RLS) is not needed for the MVP. If a function ever needs it, it stays server-side and is never sent to the browser.
 4. **Free tiers for the MVP:** Supabase Free during development (500 MB database, 50,000 monthly active users, 2 active projects, pauses after 1 week of inactivity, no daily backups; [D-009](decisions.md#d-009--supabase-free-plan-during-development)) and Netlify's credit-based Free plan: 300 credits/month with a hard limit, 15 credits per production deploy, and 2 rate-limit rules per project ([D-003](decisions.md#d-003--stay-on-the-netlify-free-plan-for-now)).
-5. **Two Netlify projects from one repository ([D-012](decisions.md#d-012--the-agent-console-is-a-separate-netlify-project-on-its-own-web-address)).** The **customer site** (repo root) serves the PWA and has no console code or secrets. The **console site** (base directory `console/`) serves the Agent Console from its own `<name>.netlify.app` origin, a different *site* from the customer app, with its own functions, environment variables, Blobs and rate-limit rules. Each project builds only when its own paths change.
+5. **Two Netlify projects from one repository ([D-012](decisions.md#d-012--the-agent-console-is-a-separate-netlify-project-on-its-own-web-address)).** The **customer site** (repo root) serves the PWA and has no console code or secrets. The **console site** (base directory `console/`) serves the Agent Console from its own `<name>.netlify.app` origin, a different *site* from the customer app, with its own functions, environment variables, Blobs and rate-limit rules. Each project builds only when its own paths change, and always on its first build ([D-015](decisions.md#d-015--guarded-ignore-commands-the-deploy-counter-counts-successful-production-deploys-only)).
 
 ## 2. Diagram
 
@@ -108,7 +108,9 @@ Build output is not committed: the customer bundles and `public/config.js` (from
   command = "node scripts/build-web.mjs && npm run test:netlify"
   # Free plan: skip production builds (15 credits each) when nothing this site uses changed.
   # Exit code 0 = skip. Must share no path with console/netlify.toml (D-012).
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ scripts/ netlify.toml package.json package-lock.json"
+  # D-015 guard: build when there is no cached ref (first build) or it equals COMMIT_REF.
+  # Literal string ('…') so the inner double quotes need no escaping.
+  ignore = '[ -n "$CACHED_COMMIT_REF" ] && [ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ scripts/ netlify.toml package.json package-lock.json'
 
 [functions]
   directory = "netlify/functions"
@@ -138,8 +140,9 @@ The customer CSP never lists the console origin, and nothing on the customer sit
   publish = "public"                 # relative to the base directory → console/public
   # D-008 gate for the console: build agents.json, then run the console tests.
   command = "node scripts/build-agents.mjs && npm run test"
-  # Runs inside console/. Builds only when the console tree or the agent definitions change (D-012).
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../.claude/agents/"
+  # Runs inside console/. Builds only when the console tree or the agent definitions change (D-012),
+  # and always on the first build or when the cached ref equals COMMIT_REF (D-015 guard).
+  ignore = '[ -n "$CACHED_COMMIT_REF" ] && [ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../.claude/agents/'
 
 [functions]
   directory = "netlify/functions"    # → console/netlify/functions
