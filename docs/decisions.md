@@ -199,6 +199,89 @@ Decisions made by the project leader. Each entry records what we chose, the reas
   - **Leader:** confirm the billing cycle start date in the Netlify billing UI. The counter's reset date is set from it.
   - **`netlify-engineer`:** read Netlify's official "How credits work" page to confirm that failed production deploys and rollbacks use 0 credits, then close the D-008 item. Also confirm that skipped builds cost 0 (still open from D-012).
 
+## D-016 — Supabase Auth for everyone; the `super_admin` role replaces the console password
+
+- **Date:** 2026-12-09
+- **Status:** The leader decided the login model (request of 2026-12-09): Supabase Auth with email + password and Google, a `profiles` table with a `role` column, `super_admin`-only access to the Agent Console, a token and role check in every Netlify Function, and only the project URL and publishable key. The architecture below is by `software-architect`. Items marked **[awaiting leader confirmation]** change something the leader decided earlier and do not apply until the leader confirms them.
+- **What this supersedes or refines.** The old entries stay as written. These parts of them no longer apply:
+  - **D-011:** "re-enter the console password at every Approve" is replaced by "enter a fresh authenticator (TOTP) code at every Approve" (item 5). The intent stays: a stolen session alone must not be enough to push to production. **[awaiting leader confirmation]**
+  - **D-007:** the hard-stop override's "re-entered console password" becomes a TOTP code. The typed confirmation stays. **[awaiting leader confirmation]**
+  - **D-012:** these parts are replaced: the session-cookie bullet (`__Host-cc_console`); `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` in the secrets bullet; `console-login` in the rate-limit bullet; and the `X-CC-CSRF` header and password in the "second layer" bullet. Everything else in D-012 still applies: the separate project and origin, the deny-list, per-project Blobs, headers, no service worker. The console CSP gains the Supabase origin in `connect-src` (item 6).
+  - **D-003:** the platform rate-limit rule reserved for `/api/console-login` goes to `/api/proposal-approve`, because `console-login` no longer exists (item 6).
+  - **Docs only, no earlier decision:** [03-architecture.md](03-architecture.md) listed email OTP / magic link as the sign-in method. Email + password and Google now replace it. Emailed 6-digit codes are still used to confirm an email and reset a password.
+  - The console password gate was designed but **never built** (there is no `console/` tree yet). So there is no live session to migrate: the console is built with Supabase Auth from the start.
+- **Decision:**
+  1. **Sign-in methods (customer site and console):**
+     - Email + password: `signUp`, `signInWithPassword`, `signOut`, and `resetPasswordForEmail` followed by `updateUser({ password })`.
+     - Google: `signInWithOAuth({ provider: 'google' })` with `flowType: 'pkce'`.
+     - The browser holds only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. **No project, Function, build step or CI job ever holds `SUPABASE_SECRET_KEY`.**
+  2. **`profiles` table** (`supabase/migrations/`, applied by the leader by hand, D-013):
+     - One row per `auth.users` row, `role user_role not null default 'user'`, with the enum `user_role` = (`user`, `super_admin`). The `pro` value is added later by the pro-onboarding migration, which needs its own server-side path because clients can never set `role`.
+     - The row is created by an `after insert on auth.users` trigger that calls a `security definer` function in a non-exposed schema with `set search_path = ''`. It inserts the id only, so the role is always the default. It **never reads `raw_user_meta_data`**, because that is user-controlled through `signUp`.
+     - Privileges: `revoke all on profiles from anon, authenticated`, then `grant select` plus `grant update (full_name, phone, preferred_language)` to `authenticated`. There is no insert, delete or `role` update grant.
+     - RLS: a user reads and updates only their own row.
+     - `super_admin` grants **no database privileges**: no RLS policy reads `role`. Only console Functions read it.
+  3. **Every Netlify Function authenticates every request (deny by default).** Each function calls the shared guard (`_lib/auth.ts`) on its first line. The guard returns `401` or `403` with a generic body on any failure, and fails closed (`503`) if Supabase can't be reached. Steps:
+     1. Read `Authorization: Bearer <access token>`. No cookie is used.
+     2. `auth.getClaims(token)`: verifies the signature and expiry locally against the project's public JWKS. This needs **asymmetric JWT signing keys** (ES256). With the legacy shared secret, supabase-js falls back to a network `getUser` call, and we never hold that secret.
+     3. `auth.getUser(token)`: the Auth server confirms that the user exists, isn't banned and hasn't signed out that session. A locally verified JWT stays valid until it expires (default 1 h), so this step is what makes logout and revocation take effect at once.
+     4. `select role from profiles where id = sub`, using a supabase-js client created with the publishable key and the **caller's own token**, so RLS applies. A missing row means `403`.
+     5. Console functions require `role = 'super_admin'` **and** `aal = 'aal2'` (item 5). Customer functions (phase 2) require a signed-in user and rely on RLS for ownership. The only planned exception is the Stripe webhook, which is authenticated by its signature. **[awaiting leader confirmation]**
+
+     Steps 3 and 4 run in parallel. That is about 2 network round trips per request, well inside the 60 s limit, and it costs no Netlify credits beyond the invocation itself.
+  4. **Roles are never cached in claims.** The role is read from the table on every request, so a role change applies on the next request. There is no custom access-token hook. If one is ever added for the UI, Functions must still read the table, because a JWT claim stays stale until the token expires.
+  5. **Step-up (keeps D-011's intent):**
+     - `super_admin` must enrol a TOTP authenticator, which Supabase MFA supports on Free. Console functions refuse `aal1` tokens.
+     - The **Approve** request carries a 6-digit TOTP code. Before any other work, `proposal-approve` verifies it with Supabase Auth (MFA challenge + verify for the caller's verified factor), using the caller's own token and the publishable key, and discards the session that comes back.
+     - Wrong codes count toward a per-user lockout in Blobs: 5 failures lock Approve for 15 minutes, as D-011 had for the password. The D-007 override needs a code plus the typed confirmation. **[awaiting leader confirmation]**
+     - Why TOTP and not the alternatives:
+       - A password re-entry doesn't exist for Google users.
+       - `reauthenticate()` only issues a nonce for `updateUser` password changes. Our Function can't verify that nonce, and it is sent by email, so an email compromise would be a bypass.
+       - TOTP works the same for both sign-in methods, and the server can verify it.
+     - **Fallback** if the spike (build plan T1) shows that a server-side verify with a bearer token isn't workable: the console calls `mfa.challengeAndVerify` just before Approve, and `proposal-approve` requires a `totp` entry in the token's `amr` claim no older than 120 s.
+  6. **Console (D-012 stays: separate project, separate origin):**
+     - The session is per origin, so the console has its own sign-in. Its supabase-js client keeps the session in `sessionStorage`, so closing the tab drops it. The console offers sign-in (password or Google), TOTP enrol/verify and sign-out, and **no sign-up and no password reset**.
+     - The console's static shell holds no data. The agent list (`agents.json`) moves from `console/public/` into the `agents` Function bundle and is served only after the guard.
+     - **CSRF:** there is no ambient credential. Browsers never attach an `Authorization` header by themselves. A cross-origin request that sets one triggers a CORS preflight, and console Functions send no `Access-Control-Allow-*` headers, so the preflight fails. The `X-CC-CSRF` header is therefore dropped as redundant. The `Origin` check stays on state-changing calls as a cheap second layer.
+     - **Trade-off:** the main remaining browser risk is **XSS reading the token** from storage. Controls: the strict console CSP (`script-src 'self'`, no third-party scripts), console code is leader-only, `aal2` is required, and a TOTP code is required at Approve.
+     - **The token isn't bound to an origin.** A Supabase access token is valid project-wide, so a token stolen on the customer site (where agent-written JavaScript runs, security finding F7) could be replayed against console Functions. `aal2` on every console function closes this path, because the customer site never steps up to `aal2`. Recommendation: the leader uses a **dedicated `super_admin` account only on the console**, and a normal account on the customer site. **[awaiting leader confirmation]**
+     - Rate limits: the console's 2 platform rules go to `agent-chat` (20/60 s) and `proposal-approve` (10/60 s). Other endpoints use Blobs counters keyed by user id and IP hash. Password guessing is limited by Supabase Auth's own per-IP limits, because sign-in goes browser → Supabase.
+     - Audit log: identity is the Supabase user id (`sub`) plus `session_id`. Never an email address or a token.
+     - The background `agent-job` receives the caller's bearer token and runs the same guard. The internal HMAC (which needed `SESSION_SECRET`) is dropped. A Netlify retry after the token has expired fails closed, and the job is marked "sign in again".
+  7. **The first `super_admin` is created only by the leader, by hand**:
+     - The leader signs up normally, confirms the email, then runs `update public.profiles set role = 'super_admin' where id = (select id from auth.users where email = '<leader email>');` in the Supabase SQL editor.
+     - This never happens through a migration, seed, Function, API, agent tool or repo file (D-013, D-014).
+     - Demotion: the same update to `'user'`. The next console request is refused. Optionally also run `delete from auth.sessions where user_id = …` to sign that account out everywhere.
+     - A lost authenticator: enrol two TOTP factors (for example a phone app and a password manager). As a last resort, the leader removes the factor by hand in the dashboard.
+  8. **Registration:** open self-sign-up on the customer site for role `user`.
+     - **Email confirmation is on.** The confirm and reset emails also carry a 6-digit code (`verifyOtp`), so users of the installed iOS PWA stay in the app.
+     - Password policy: minimum 10 characters. Turn on "Secure password change" (that is where `reauthenticate()` belongs).
+     - Google: the Google client ID and secret are entered **only in the Supabase dashboard**.
+     - Redirect URLs: the Site URL is the customer origin. Two exact redirect URLs, the customer and console `/auth/callback`, with no wildcards. They are set in the Supabase dashboard, never in the repo (D-014).
+- **Why:** one identity system for customers and the leader, authorization in the database (RLS + column grants), and no secret key anywhere. The console loses its custom password and cookie code, the session secret and the CSRF token, while keeping origin isolation and a step-up at Approve. Everything is still static files + Functions + Supabase (D-001).
+- **Consequences:**
+  - **Env vars:**
+    - The console project **adds** `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (Builds scope for `config.js`, Functions scope for the guard; not secret) and **never gets** `CONSOLE_PASSWORD_HASH` or `SESSION_SECRET`.
+    - The customer project adds Functions scope to the same two variables when its first Function ships (phase 2).
+    - There is no `SUPABASE_SECRET_KEY` and no JWKS variable anywhere.
+  - **Auth traffic goes browser → Supabase directly,** so sign-ups and logins cost no Netlify Function calls or credits. The cost of abuse lands on Supabase (Free: 50,000 MAU) and the email sender:
+    - Supabase's built-in email is meant for testing and is tightly rate-limited (to verify: it may only deliver to project team addresses). **Custom SMTP** is needed before real users can register. That is a new provider and needs a leader decision.
+    - CAPTCHA (Cloudflare Turnstile or hCaptcha, both supported by Supabase Auth) stays **off** until abuse appears. Turning it on adds a third-party script (a CSP change in leader-only files), and it must not be a puzzle (WCAG 3.3.8).
+  - Features that need the secret key (deleting a user, admin password resets) are done by the leader in the Supabase dashboard. A self-service "delete my account" feature needs its own decision later.
+  - Session time-box, inactivity timeout and leaked-password protection are Supabase **Pro** features (to verify). Review them at the D-009 Pro reassessment. Until then the console runs a client-side 15-minute idle sign-out (best-effort) on top of the per-request `getUser` check.
+  - **Deny-list:** unchanged (D-005, D-012). Customer auth JavaScript stays in agent-writable `public/**`. On one origin every script can read the form and the session, so deny-listing one file would add no protection. The controls are the security + QA review, RLS, and `aal2` on the console.
+  - **Deploys:** the feature ships in **2 production deploys (30 credits)**: one customer deploy (`public/**` auth pages) and one console deploy (`console/**`, a leader commit). Migrations, pgTAP and docs cost 0. See [06-build-plan.md](06-build-plan.md).
+- **Open items:**
+  - **Leader, decisions:** confirm the four items marked **[awaiting leader confirmation]**: TOTP at Approve instead of the password; TOTP + typed phrase for the D-007 override; the dedicated console-only `super_admin` account; the Stripe webhook exception (phase 2). Choose a custom SMTP provider before sign-up opens to the public.
+  - **Leader, dashboard (by hand):**
+    - Make sure the project uses asymmetric JWT signing keys (ES256), or migrate to them.
+    - Create the Google OAuth client and consent screen, with redirect URI = the Supabase `/auth/v1/callback`.
+    - Set the Site URL and the two redirect URLs.
+    - Email confirmation on, minimum password length 10, "Secure password change" on, TOTP MFA on.
+    - Then create `super_admin` by SQL and enrol 2 TOTP factors.
+  - **`supabase-auth-engineer` (spike T1):** confirm server-side TOTP verify with a bearer token, `getClaims` with ES256, and the `aal`/`amr` claims on a local stack. Confirm which features are Free vs Pro.
+  - **`security-expert`:** give the token-replay path above a finding number. Check how automatic identity linking handles an unconfirmed email/password account later signed into with Google (pre-account-takeover). Track the 2026 Supabase Auth AAL findings (stale `amr` re-promoting a session to `aal2`; replay of an `aal1` refresh token after MFA) and confirm the hosted Auth version is fixed. The per-Approve TOTP code doesn't depend on the session's `aal`, which is why it is the primary control.
+
 ---
 
 ## Sources
@@ -214,3 +297,12 @@ Decisions made by the project leader. Each entry records what we chose, the reas
 - Netlify credits and failed deploys (billing FAQ) — https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/billing-faq-for-credit-based-plans/
 - Public Suffix List (`netlify.app` makes each project its own site) — https://publicsuffix.org/list/
 - MDN, cookie prefixes (`__Host-`) and `SameSite` — https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie
+- Supabase, JWT signing keys (asymmetric keys, JWKS, `getClaims`) — https://supabase.com/docs/guides/auth/signing-keys · https://supabase.com/blog/jwt-signing-keys
+- Supabase JS, `getClaims` — https://supabase.com/docs/reference/javascript/auth-getclaims
+- Supabase, Multi-Factor Authentication (TOTP, `aal`, `amr`) — https://supabase.com/docs/guides/auth/auth-mfa · https://supabase.com/docs/guides/auth/auth-mfa/totp
+- Supabase, Login with Google — https://supabase.com/docs/guides/auth/social-login/auth-google
+- Supabase, password-based auth and password reset — https://supabase.com/docs/guides/auth/passwords
+- Supabase, redirect URLs — https://supabase.com/docs/guides/auth/redirect-urls
+- Supabase, Auth rate limits — https://supabase.com/docs/guides/auth/rate-limits · custom SMTP — https://supabase.com/docs/guides/auth/auth-smtp · CAPTCHA — https://supabase.com/docs/guides/auth/auth-captcha
+- Supabase Auth AAL findings (2026, red-team reports, not official Supabase docs) — https://red.anthropic.com/2026/cvd/findings/ANT-2026-96NHD13X · https://red.anthropic.com/2026/cvd/findings/ANT-2026-CT4ZXP4Z
+- MDN, CORS preflight (non-safelisted `Authorization` header) — https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS

@@ -20,6 +20,7 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 - **D-013:** only the leader applies database migrations to production, by hand. Agents only prepare migration files.
 - **D-014:** the repo stays public. No secrets or private data in any file; Netlify secrets are set for Production only; fork previews and branch deploys are off.
 - **D-015:** both projects' `ignore` commands are guarded so a first build always runs. The deploy counter counts only successful production deploys and resets per Netlify billing cycle.
+- **D-016:** sign-in with **Supabase Auth** (email + password, Google). `profiles.role` (`user` by default, `super_admin` set only by the leader by hand). Every Function verifies the access token and reads the role on every request; the console requires `super_admin` + MFA. No secret key anywhere.
 
 ## The team (`.claude/agents/`)
 | Agent | Role |
@@ -36,6 +37,7 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 | `qa-engineer` (Quinn, sonnet) | Tests and the release gate |
 | `netlify-engineer` (Nico, haiku) | `netlify.toml`, deploys, env vars, Blobs, credits |
 | `payments-engineer` (Marisol, sonnet) | Stripe Connect (commission, booking fee, payouts) |
+| `supabase-auth-engineer` (Alma, sonnet) | Supabase Auth: email + password, Google, sessions, profiles/roles, token checks in Functions |
 
 Each agent preloads its project skills from `.claude/skills/<skill>/SKILL.md` through the `skills:` field in its frontmatter, and has its own knowledge folder `knowledge/<agent>/` (`docs/`: notes from the official documentation with source links; `examples/`: tested worked examples). Every agent file has a **Before you answer** section: read every file in your knowledge folder first and prefer it over memory. Knowledge is maintained by `agent-builder`. Each agent's first name, model (`model:` field) and personality are listed in `docs/agent-brains.md`.
 
