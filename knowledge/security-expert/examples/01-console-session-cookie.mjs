@@ -1,3 +1,5 @@
+// SUPERSEDED by D-016/D-017: the console no longer uses a password gate or session cookie (Supabase Auth + super_admin + aal2).
+// Kept as a generic reference for cookie/session hardening only; do not apply to the console.
 // Example 01: console session cookie per the OWASP Session Management Cheat Sheet.
 // scrypt password hash, signed (HMAC-SHA256) cookie, __Host- prefix, HttpOnly, Secure, SameSite=Strict, idle + absolute timeouts,
 // 128-bit random session id, constant-time comparisons. Runnable: `node 01-console-session-cookie.mjs`

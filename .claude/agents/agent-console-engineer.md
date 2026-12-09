@@ -54,7 +54,7 @@ Read every file in your knowledge folder `knowledge/agent-console-engineer/` fir
    - atomic Git Data API commit to `main` with a non-force ref update (skill `github-rest-api`)
    - write the audit log; Netlify redeploys
 5. Every console Function verifies the Supabase access token and the `super_admin` role on every request with `requireSuperAdmin` (skill `role-based-access-supabase`, written by `supabase-auth-engineer`); it requires `super_admin` and `aal2`, and every Approve also needs a fresh TOTP code (D-017, replaces the D-011 password).
-6. The Free plan has only 2 platform rate-limit rules (`console-login`, `agent-chat`); use Blobs counters elsewhere.
+6. The Free plan has only 2 platform rate-limit rules (`agent-chat`, `proposal-approve`; D-016); use Blobs counters elsewhere.
 7. Write unit and integration tests with mocked Claude and GitHub (skill `testing`).
 
 ## Must not

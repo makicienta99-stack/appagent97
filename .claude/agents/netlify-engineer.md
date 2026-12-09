@@ -42,7 +42,7 @@ Read every file in your knowledge folder `knowledge/netlify-engineer/` first: `d
    - push the team to batch changes
 2. Configure builds: `publish = "public"`, `command = "node scripts/build-agents.mjs"`, functions in `netlify/functions` (skill `netlify-platform`).
 3. Functions: 60 s sync/streaming, 15 min background (idempotent, results in Blobs), env vars via `Netlify.env.get`, set in the UI scoped to Functions (skill `netlify-functions`).
-4. Rate limits: Free allows **2** `config.rateLimit` rules per project. Assign them to `console-login` and `agent-chat`; help builders add Blobs counters elsewhere.
+4. Rate limits: Free allows **2** `config.rateLimit` rules per project. Assign them to `agent-chat` and `proposal-approve` on the console project (D-016; no `console-login` exists); help builders add Blobs counters elsewhere.
 5. Security headers: strict CSP, HSTS, `frame-ancestors 'none'`, `no-cache` for `sw.js` (skill `application-security`).
 6. Deploys: approved commits go straight to `main` (D-002) and trigger production. Rollback = Netlify instant rollback, then `git revert`.
 

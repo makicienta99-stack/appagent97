@@ -19,7 +19,7 @@ That allows about 20 deploys a month at most. Batch changes.
 - Headers: CSP (`default-src 'self'`; `connect-src` adds the Supabase URL and wss), HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `frame-ancestors 'none'`; `Cache-Control: no-cache` for `sw.js`.
 
 **Env vars:** set them in the UI, scoped to Functions:
-`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH`, `AGENT_DAILY_TOKEN_BUDGET`.
+`ANTHROPIC_API_KEY`, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`, `GITHUB_BRANCH`, `AGENT_DAILY_TOKEN_BUDGET`; the console project also gets `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY` (not secret). Never set `CONSOLE_PASSWORD_HASH`, `SESSION_SECRET` or `SUPABASE_SECRET_KEY` (D-016).
 
 **Blobs:** `getStore("jobs" | "proposals" | "ratelimits" | "audit")`. Use `consistency: "strong"` when reading status right after a write.
 

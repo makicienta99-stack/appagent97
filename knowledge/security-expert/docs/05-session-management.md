@@ -1,3 +1,5 @@
+> **Superseded by D-016/D-017:** the console has no password gate, cookie or `console-login`. Auth is Supabase Auth + `super_admin` + `aal2`, TOTP at every Approve. The text below is kept only for generic session-hardening background.
+
 # Session management for the console password gate
 
 Source: https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html (read 2026-12-08)

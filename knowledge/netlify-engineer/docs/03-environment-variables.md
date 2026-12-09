@@ -19,6 +19,6 @@ Sources:
 | `SUPABASE_SECRET_KEY` | Functions | Yes | Bypasses RLS |
 | `ANTHROPIC_API_KEY` | Functions | Yes | Set a spend limit in the Claude Console |
 | `GITHUB_TOKEN` | Functions | Yes | Fine-grained, one repo (D-004) |
-| `CONSOLE_PASSWORD_HASH`, `CONSOLE_SESSION_SECRET` | Functions | Yes | Console gate |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Builds + Functions | No | Console guard (D-016). `CONSOLE_PASSWORD_HASH` / session secret are never set |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Functions | Yes | Phase 2 |
 Use different Supabase/Stripe keys for Deploy Previews (test project / test mode).
