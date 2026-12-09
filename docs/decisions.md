@@ -282,6 +282,16 @@ Decisions made by the project leader. Each entry records what we chose, the reas
   - **`supabase-auth-engineer` (spike T1):** confirm server-side TOTP verify with a bearer token, `getClaims` with ES256, and the `aal`/`amr` claims on a local stack. Confirm which features are Free vs Pro.
   - **`security-expert`:** give the token-replay path above a finding number. Check how automatic identity linking handles an unconfirmed email/password account later signed into with Google (pre-account-takeover). Track the 2026 Supabase Auth AAL findings (stale `amr` re-promoting a session to `aal2`; replay of an `aal1` refresh token after MFA) and confirm the hosted Auth version is fixed. The per-Approve TOTP code doesn't depend on the session's `aal`, which is why it is the primary control.
 
+## D-017 — Leader confirms the D-016 items; email provider deferred
+
+- **Date:** 2026-12-09
+- **Decision:** The leader confirms the four items D-016 marked **[awaiting leader confirmation]**. They now apply:
+  1. **Every Approve needs a fresh authenticator (TOTP) code** instead of the console password. This supersedes D-011's password re-entry. The intent stays the same: a stolen session alone is not enough to push to production.
+  2. **The D-007 hard-stop override needs a TOTP code plus the typed confirmation**, instead of the re-entered password.
+  3. **A dedicated `super_admin` account is used only on the console.** The leader uses a separate normal account on the customer site.
+  4. **The Stripe webhook (phase 2) is the only function without a user token.** It is authenticated by Stripe's signature.
+- **Still open:** the custom email (SMTP) provider. The leader will choose it later. **Public sign-up stays closed until a provider is chosen and recorded in a new decision**, because Supabase's built-in email is meant only for testing.
+
 ---
 
 ## Sources

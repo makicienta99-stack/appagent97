@@ -21,6 +21,7 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 - **D-014:** the repo stays public. No secrets or private data in any file; Netlify secrets are set for Production only; fork previews and branch deploys are off.
 - **D-015:** both projects' `ignore` commands are guarded so a first build always runs. The deploy counter counts only successful production deploys and resets per Netlify billing cycle.
 - **D-016:** sign-in with **Supabase Auth** (email + password, Google). `profiles.role` (`user` by default, `super_admin` set only by the leader by hand). Every Function verifies the access token and reads the role on every request; the console requires `super_admin` + MFA. No secret key anywhere.
+- **D-017:** confirmed: TOTP code at every Approve (replaces D-011's password) and for the D-007 override; dedicated console-only `super_admin` account; Stripe webhook is the only token-less function. Email (SMTP) provider still to be chosen; public sign-up stays closed until then.
 
 ## The team (`.claude/agents/`)
 | Agent | Role |
