@@ -113,6 +113,32 @@ Decisions made by the project leader. Each entry records what we chose, the reas
   3. **A batch is capped at 20 files** in total across all its proposals. `proposal-approve` refuses a larger batch before it does any work, so the commit stays within the function's 60 s limit.
 - **Consequences:** A QA PASS given in the console is a diff review only, because the agent can't run tests there. The real test gates are the Netlify build and CI (D-008).
 
+## D-011 — Password required at every Approve
+
+- **Date:** 2026-12-09
+- **Decision:** Every Approve, including a single proposal and the D-007 override, requires the leader to re-enter the console password, **even with an active session**. `proposal-approve` checks it against `CONSOLE_PASSWORD_HASH` on the server before any other work.
+- **Why:** a stolen session cookie, or any script running in the leader's browser, must not be enough to push code to production (security review R5).
+- **Consequences:** Wrong passwords at Approve count toward the same lockout as `console-login`. The password is sent only in the POST body over HTTPS, never stored in the browser, and never logged. The D-007 override additionally needs the typed confirmation.
+
+## D-013 — Database migrations are applied manually by the leader
+
+- **Date:** 2026-12-09
+- **Decision:** Agents may prepare migration files under `supabase/migrations/**` (and pgTAP tests, D-010) and explain the change, but **nothing applies a migration to the production Supabase database except the leader, by hand** (for example `supabase db push`), after reviewing it.
+- **Consequences:**
+  - No Netlify Function, build step, CI workflow or agent tool holds Supabase credentials that can change the schema. No Supabase access token or database password goes into Netlify or GitHub Actions.
+  - A migration commit does not deploy (`supabase/` is in the `ignore` paths). Order: commit the migration → pgTAP passes → the leader applies it → then approve the UI that depends on it.
+  - Agents with the Supabase MCP in development sessions do not run `apply_migration` or schema-changing SQL on production without the leader's explicit go-ahead in that session.
+
+## D-014 — The GitHub repository stays public
+
+- **Date:** 2026-12-09
+- **Decision:** `makicienta99-stack/appagent97` stays public.
+- **Consequences (required because it is public):**
+  - Everything in the repo, including docs and agent prompts, is visible to anyone. No secrets, internal hostnames or personal data in any file.
+  - Netlify: secrets are set for the **Production context only**, with Functions scope and "Contains secret values" ticked. Deploy Previews for fork pull requests are off or need approval, and branch deploys are off (D-002 doesn't use them).
+  - GitHub: a ruleset on `main` blocks force pushes and deletion; secret scanning and push protection stay on; Dependabot security updates on. CI workflows use `permissions: contents: read`, hold no secrets, and never use `pull_request_target`.
+- **Revisit when:** production has paying customers, or a file must hold something that cannot be public.
+
 ---
 
 ## Sources

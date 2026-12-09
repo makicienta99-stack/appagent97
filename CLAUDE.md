@@ -15,6 +15,9 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 - **D-008:** the Netlify build runs the required tests and fails on any failure (the gate). The leader adds GitHub Actions CI by hand, and the token never gets Workflows permission.
 - **D-009:** Supabase Free during development. Reassess Pro before launch.
 - **D-010:** only the server records review verdicts (`record_review`, security + QA only). Agents may add pgTAP tests in `supabase/tests/`. A batch is capped at 20 files.
+- **D-011:** every Approve requires re-entering the console password, even with an active session.
+- **D-013:** only the leader applies database migrations to production, by hand. Agents only prepare migration files.
+- **D-014:** the repo stays public. No secrets or private data in any file; Netlify secrets are set for Production only; fork previews and branch deploys are off.
 
 ## The team (`.claude/agents/`)
 | Agent | Role |
