@@ -23,6 +23,13 @@ Sources:
 - **UNVERIFIED:** the REST path `/auth/v1/user` used by `getUser`; default JWT expiry (1 hour in my memory, not read here); whether new projects default to asymmetric keys. Check Project Settings, JWT Keys.
 - Only the project URL and the publishable key are needed to call either method. No secret key.
 
+## CleanConnect guard (D-016 item 3, D-017; example `02-require-super-admin.mjs`)
+- `getClaims(jwt)` first (signature, expiry; take `sub`, `aal`, `session_id`), then `getUser(jwt)` (session not signed out, user not banned) in parallel with the `profiles.role` read using the caller's own token. A locally verified token alone would be accepted until `exp`, so `getUser` is required.
+- Claims must be `aud = 'authenticated'`, `role = 'authenticated'`, `iss = SUPABASE_URL + '/auth/v1'`, else 401.
+- `role = 'super_admin'` and `aal = 'aal2'` are both required. aal1 gives 403 `mfa_required`; a missing profile is 403.
+- Outage (status >= 500, network error, `AuthRetryableFetchError`, JWKS unreachable) is 503, not 401, so a Supabase incident does not look like a logout.
+- Test note: supabase-js caches the JWKS at module level per project URL, so JWKS-outage tests must use a fresh project URL each.
+
 ## Where to keep the role
 | Option | Facts | CleanConnect choice |
 |---|---|---|

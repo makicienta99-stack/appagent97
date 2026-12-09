@@ -17,8 +17,10 @@ Tested examples: `knowledge/supabase-auth-engineer/examples/01-*` (SQL) and `02-
 
 **Functions (every request, no exceptions)**
 - Read `Authorization: Bearer <access_token>`; none or malformed gives 401.
-- Verify with `supabase.auth.getUser(jwt)` (Auth server, catches signed-out users; default for admin gates) or `supabase.auth.getClaims(jwt)` (local, asymmetric signing keys only, valid until `exp`). Never hand-roll JWT code and never trust decoded but unverified claims.
-- Then read the caller's own `profiles.role` with the user's token (RLS). `super_admin` required, else 403. DB or Auth outage gives 503 with no upstream detail. Use `requireSuperAdmin` from the example.
+- Run `requireSuperAdmin` from the example (D-016 item 3, D-017). Order: `auth.getClaims(jwt)` (verifies signature and expiry; take `sub`, `aal`, `session_id`; needs asymmetric signing keys), then `auth.getUser(jwt)` (session still valid) in parallel with the `profiles.role` read using the caller's own token (RLS). Never hand-roll JWT code or trust unverified claims.
+- Require claims `aud === 'authenticated'`, `role === 'authenticated'`, `iss === SUPABASE_URL + '/auth/v1'`, else 401.
+- Require `profiles.role === 'super_admin'` (else 403) AND `aal === 'aal2'` (aal1 gives 403 `{error:'mfa_required'}`). A missing profile row is 403.
+- Auth/JWKS/DB outage (status >= 500, network error, `AuthRetryableFetchError`) gives 503, never 401, with no upstream detail.
 - Use only `SUPABASE_URL` and the publishable key. The secret/service_role key is never used or stored for auth (D-013, `secrets-management`).
-- Check the role per request, never cache it in the browser or a Blob; the console password (D-011) is an additional gate, not a replacement.
+- Check the role per request, never cache it in the browser or a Blob; Approve additionally needs a fresh TOTP code (D-017, replaces the D-011 password).
 - Return `Cache-Control: private, no-store` on gated responses; log the user id and outcome, never the token.
