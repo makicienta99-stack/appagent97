@@ -292,6 +292,20 @@ Decisions made by the project leader. Each entry records what we chose, the reas
   4. **The Stripe webhook (phase 2) is the only function without a user token.** It is authenticated by Stripe's signature.
 - **Still open:** the custom email (SMTP) provider. The leader will choose it later. **Public sign-up stays closed until a provider is chosen and recorded in a new decision**, because Supabase's built-in email is meant only for testing.
 
+## D-018 — Protect role security from agent proposals
+
+- **Date:** 2026-12-09
+- **Decision:** This closes security finding F22. Agents can write both `supabase/migrations/**` and `supabase/tests/**` (D-005, D-010), so one proposal could weaken role protection and delete the test that would catch it. Two controls apply, enforced in `validateProposal` at proposal time and again at approval:
+  1. **The tests that protect roles are on the deny-list.** Agents can never change or delete `supabase/tests/profiles_rls.test.sql`, or any later test file that guards roles or `profiles`. Only the leader changes them, through their own Git commits.
+  2. **SQL that touches roles is flagged.** A proposal is flagged if any `.sql` file in it mentions `profiles`, `role`, `user_role`, `auth.users`, `security definer`, `grant`, `revoke`, `alter default privileges`, `policy` or `row level security` (case-insensitive).
+     - A flagged proposal shows a clear warning in the console and lists the matching lines.
+     - Approve is refused unless the security-expert's stored verdict (D-010 `record_review`) explicitly says it reviewed the role-related SQL. A general PASS is not enough. The server checks this.
+- **Consequences:**
+  - Keyword matching flags more than it needs to (for example a policy on another table). That is intended: a false alarm only costs a closer review.
+  - D-013 still applies: even an approved migration reaches the production database only when the leader applies it by hand.
+  - `qa-engineer` adds tests: a proposal that changes `profiles_rls.test.sql` is rejected, flagged SQL without the explicit security verdict can't be approved, and unflagged SQL is not blocked.
+- **Owners:** `agent-console-engineer` (the `validateProposal` and approve checks), `security-expert` (the verdict field), `qa-engineer` (tests).
+
 ---
 
 ## Sources
