@@ -99,7 +99,7 @@ Do **not** set `maximum-scale=1` or `user-scalable=no`: blocking zoom is an acce
 | App shell (HTML, CSS, JS, icons) | Precache + stale-while-revalidate | Instant loads; works offline |
 | `/offline.html` fallback | Precache | Friendly page when the network is down |
 | Supabase REST, Auth and Realtime calls | **Network only, never cached** | Personal data and auth tokens must not end up in caches |
-| `/api/*` Netlify Functions (incl. the Agent Console) | **Network only** | Dynamic, authenticated |
+| `/api/*` customer-site Netlify Functions (the Agent Console is a separate Netlify project with no service worker, so its requests never reach this one; [D-012](decisions.md#d-012--the-agent-console-is-a-separate-netlify-project-on-its-own-web-address)) | **Network only** | Dynamic, authenticated |
 | Images (cleaner avatars) | Cache-first with expiry | Bandwidth |
 
 Version the cache name (`cc-shell-v{build}`) and delete old caches in `activate`. Workbox can generate this setup, or a ~60-line hand-written service worker is enough.
