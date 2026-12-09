@@ -15,6 +15,7 @@ skills:
   - netlify-platform
   - row-level-security
   - supabase-auth-storage-realtime
+  - role-based-access-supabase
   - stripe-connect-payments
   - application-security
   - secrets-management

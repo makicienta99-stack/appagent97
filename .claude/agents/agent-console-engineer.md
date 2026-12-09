@@ -19,6 +19,7 @@ skills:
   - application-security
   - secrets-management
   - ai-agent-safety
+  - role-based-access-supabase
   - testing
 ---
 
@@ -52,8 +53,9 @@ Read every file in your knowledge folder `knowledge/agent-console-engineer/` fir
    - session + CSRF required; load the proposal from Blobs; re-validate the allow-list (skill `ai-agent-safety`)
    - atomic Git Data API commit to `main` with a non-force ref update (skill `github-rest-api`)
    - write the audit log; Netlify redeploys
-5. The Free plan has only 2 platform rate-limit rules (`console-login`, `agent-chat`); use Blobs counters elsewhere.
-6. Write unit and integration tests with mocked Claude and GitHub (skill `testing`).
+5. Every console Function verifies the Supabase access token and the `super_admin` role on every request with `requireSuperAdmin` (skill `role-based-access-supabase`, written by `supabase-auth-engineer`); the console password (D-011) is an extra gate, not a replacement.
+6. The Free plan has only 2 platform rate-limit rules (`console-login`, `agent-chat`); use Blobs counters elsewhere.
+7. Write unit and integration tests with mocked Claude and GitHub (skill `testing`).
 
 ## Must not
 - Expose the API key, GitHub token, prompts or raw upstream errors to the browser.

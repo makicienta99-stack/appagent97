@@ -16,6 +16,7 @@ Every agent in `.claude/agents/` has its own folder here, and each agent file ha
 | [`qa-engineer`](qa-engineer/) | Playwright docs (best practices, emulation, network mocking, accessibility testing) | 4 | 5 |
 | [`security-expert`](security-expert/) | OWASP (Top 10:2025, LLM Top 10, session management), Supabase security, GitHub fine-grained tokens | 5 | 3 |
 | [`software-architect`](software-architect/) | Twelve-Factor App, Netlify and Supabase platform docs, ADRs (adr.github.io, Nygard) | 4 | 3 |
+| [`supabase-auth-engineer`](supabase-auth-engineer/) | Supabase docs (password auth, Google login, PKCE and redirect URLs, JWT verification, profiles trigger, rate limits), read through search excerpts only because supabase.com was blocked | 4 | 7 |
 | [`supabase-integration-expert`](supabase-integration-expert/) | Supabase docs (Auth, RLS, Data REST API, Storage, Realtime), Netlify server-side integration | 6 | 7 |
 | [`ui-designer-apple-liquid-glass`](ui-designer-apple-liquid-glass/) | Apple Human Interface Guidelines (materials/Liquid Glass, color, dark mode, accessibility, tab bars) | 4 | 4 |
 | [`ux-designer-apple-hig`](ux-designer-apple-hig/) | Apple Human Interface Guidelines (writing, sheets and modality, accessibility, navigation) | 4 | 5 |
@@ -23,6 +24,7 @@ Every agent in `.claude/agents/` has its own folder here, and each agent file ha
 ## Running the examples
 Most examples are self-checking Node scripts: `node <file>.mjs` prints `passed` or throws. Others:
 - **supabase-integration-expert:** `examples/run.sh` starts a throwaway local Postgres (needs `initdb`, run it as a non-root user) and runs the SQL with its pgTAP-style tests.
+- **supabase-auth-engineer:** `examples/run.sh` runs the profiles SQL test on throwaway Postgres 16 and a Node unit test of `requireSuperAdmin` (real supabase-js, stubbed HTTP; needs npm access for `@supabase/supabase-js`). `03-browser-auth-snippets.js` is not executed.
 - **mobile-pwa-expert:** `node examples/run.mjs` (needs Playwright with Chromium).
 - **qa-engineer:** `npx playwright test -c examples/playwright.config.mjs` (set `CHROMIUM_ONLY=1` where WebKit isn't installed; CI should run all projects).
 - **netlify-engineer:** `python3 examples/01-check-netlify-toml.py`.

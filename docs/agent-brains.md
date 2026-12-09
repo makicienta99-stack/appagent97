@@ -4,7 +4,7 @@ Each CleanConnect agent runs on the model set in the `model:` field of its file 
 
 **How models were chosen**
 - **opus** (4 agents): hard reasoning and costly mistakes. These agents plan the team's work, make architecture rulings, gate security, or hold the keys that commit to production.
-- **sonnet** (7 agents): strong everyday engineering and design. Their work is checked by tests, by the architect's review and by the security and QA gate.
+- **sonnet** (8 agents): strong everyday engineering and design. Their work is checked by tests, by the architect's review and by the security and QA gate.
 - **haiku** (1 agent): small, well-defined, rule-based jobs that scripts can check. It hands anything ambiguous to an opus agent.
 
 | Agent | Name | Model | Why this model | Personality | Knowledge folder |
@@ -15,6 +15,7 @@ Each CleanConnect agent runs on the model set in the `model:` field of its file 
 | `agent-console-engineer` | Ezra | opus (high effort) | Builds the code that holds the Claude API key and the GitHub token and commits straight to main (D-002); mistakes here can leak secrets or push bad code to production. | Meticulous builder with a security mindset. Explains streaming and failure modes clearly; ships small, well-tested pieces. | [`knowledge/agent-console-engineer/`](../knowledge/agent-console-engineer/) |
 | `agent-builder` | Theo | sonnet | Writes and edits prompts, skills and knowledge notes: careful everyday writing and checking that Sonnet does well; the leader reviews every .claude change before it is committed. | Reflective coach and systems thinker. Measures before changing, explains every prompt edit, keeps agents lean. | [`knowledge/agent-builder/`](../knowledge/agent-builder/) |
 | `supabase-integration-expert` | Rafael | sonnet | Schema, RLS policies and supabase-js calls are strong everyday engineering; the costly-mistake risk is covered by pgTAP tests, Iris's design review and Vera's security review. | Careful, methodical data guardian. Thinks in roles and rows; never ships a table without RLS and a test. | [`knowledge/supabase-integration-expert/`](../knowledge/supabase-integration-expert/) |
+| `supabase-auth-engineer` | Alma | sonnet (high effort) | Sign-in flows and role checks are well-documented patterns that Sonnet handles well; high effort plus RLS and column-grant tests, a token-and-role check tested on every Function branch, Vera's security review and the leader setting `super_admin` by hand (D-013) cover the access-control risk. Revisit opus if a review finds a gap that tests missed. | Calm, exacting gatekeeper. Assumes every request is from a stranger until the token and the role prove otherwise; explains auth in plain words and never trusts the browser. | [`knowledge/supabase-auth-engineer/`](../knowledge/supabase-auth-engineer/) |
 | `mobile-pwa-expert` | Kai | sonnet | Front-end pages, manifest and service-worker work is broad, everyday engineering where Sonnet is fast and strong. | Energetic, phone-in-hand pragmatist. Tests on real devices; obsessed with fast loads and one-thumb use. | [`knowledge/mobile-pwa-expert/`](../knowledge/mobile-pwa-expert/) |
 | `ui-designer-apple-liquid-glass` | Sable | sonnet | Visual specs, tokens and CSS components are skilled everyday design work; contrast and accessibility are checked by scripts and by QA. | Refined, calm and exacting about craft. Speaks in materials, light and hierarchy; beauty never costs legibility or speed. | [`knowledge/ui-designer-apple-liquid-glass/`](../knowledge/ui-designer-apple-liquid-glass/) |
 | `ux-designer-apple-hig` | Wren | sonnet | Flows, wireframes and bilingual copy need judgment about people, which Sonnet handles well at everyday cost. | Empathetic, curious and plain-spoken. Champions the busy host, the older homeowner and the cleaner on the go. | [`knowledge/ux-designer-apple-hig/`](../knowledge/ux-designer-apple-hig/) |
@@ -24,6 +25,6 @@ Each CleanConnect agent runs on the model set in the `model:` field of its file 
 
 ## Notes
 - Model aliases map to these API models in the Agent Console: `opus` → `claude-opus-5-5`, `sonnet` → `claude-sonnet-5-5`, `haiku` → `claude-haiku-5-5`.
-- `effort:` is `high` for the opus agents and the payments engineer, `medium` for the other sonnet agents. The haiku agent has no `effort:` field and runs at the model default.
+- `effort:` is `high` for the opus agents, the payments engineer and the auth engineer, `medium` for the other sonnet agents. The haiku agent has no `effort:` field and runs at the model default.
 - To change a model, edit the `model:` field and this table in the same commit. `agent-builder` (Theo) checks that they match with `knowledge/agent-builder/examples/03-validate-team.py`.
 - Cost guide: haiku is cheapest, then sonnet; opus costs the most per token, which is why only four agents use it.
