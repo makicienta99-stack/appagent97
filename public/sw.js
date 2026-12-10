@@ -1,5 +1,5 @@
 // CleanConnect service worker. Shell is precached; /api/*, every cross-origin request (Supabase) and /auth/* are NEVER cached.
-try { importScripts('/sw-manifest.js'); } catch (e) { /* generated at build; dev fallback below */ }
+try { importScripts('/sw-manifest.js'); } catch { /* generated at build; dev fallback below */ }
 const BUILD = self.CC_BUILD || 'dev';
 const PRECACHE = self.CC_PRECACHE || ['/', '/offline', '/css/tokens.css', '/css/app.css', '/i18n/en.json', '/i18n/es.json'];
 const SHELL = `cc-shell-${BUILD}`;

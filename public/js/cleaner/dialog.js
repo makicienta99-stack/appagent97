@@ -45,7 +45,7 @@ export function openSheet({ title, body, fieldLabel, confirmKey, destructive = f
       busy = true;
       ok.setAttribute('aria-busy', 'true');
       err.hidden = true;
-      let key = null;
+      let key;
       try {
         key = await onConfirm(field ? field.value.trim() : '');
       } catch {

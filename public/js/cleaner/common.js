@@ -13,7 +13,7 @@ export const TZ = 'America/New_York';
 /** Set attributes safely: true -> empty attribute, false/null/undefined -> skipped. */
 export function attr(node, attrs) {
   for (const [k, v] of Object.entries(attrs)) {
-    if (v === false || v == null) continue;
+    if (v === false || v === null || v === undefined) continue;
     node.setAttribute(k, v === true ? '' : String(v));
   }
   return node;
@@ -21,7 +21,7 @@ export function attr(node, attrs) {
 
 /** Small element helper: tag, class string, children. Events are attached by callers. */
 export function node(tag, cls, ...children) {
-  return el(tag, cls ? { class: cls } : {}, ...children.filter((c) => c != null && c !== false));
+  return el(tag, cls ? { class: cls } : {}, ...children.filter((c) => c !== null && c !== undefined && c !== false));
 }
 
 export function lang() {

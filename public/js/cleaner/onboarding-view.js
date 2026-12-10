@@ -48,7 +48,7 @@ export async function renderOnboarding(root, { profile, flags }) {
     cleaner,
     name: (cleaner && cleaner.display_name) || profile.full_name || '',
     bio: (cleaner && cleaner.bio) || '',
-    years: cleaner && cleaner.years_experience != null ? String(cleaner.years_experience) : '',
+    years: cleaner && cleaner.years_experience !== null && cleaner.years_experience !== undefined ? String(cleaner.years_experience) : '',
     languages: new Set((cleaner && cleaner.languages) || [profile.preferred_language || 'en']),
     prices: {}, // `${service}:${size}` -> string dollars
     existing: new Map(svcRows.data.map((r) => [`${r.service_id}:${r.home_size}`, r])),
@@ -100,7 +100,7 @@ export async function renderOnboarding(root, { profile, flags }) {
       if (next.getAttribute('aria-busy')) return;
       errs.hidden = true;
       next.setAttribute('aria-busy', 'true');
-      let msgs = [];
+      let msgs;
       try { msgs = (await onNext()) || []; } catch (x) { msgs = [dbErrorKey(x)]; }
       next.removeAttribute('aria-busy');
       if (msgs.length) {
@@ -182,7 +182,7 @@ export async function renderOnboarding(root, { profile, flags }) {
     }
     async function preview(inp) {
       const c = dollarsToCents(inp.value);
-      if (c == null) return;
+      if (c === null || c === undefined) return;
       const { data } = await rpc('preview_cleaner_payout', { p_price_cents: c });
       const r = Array.isArray(data) ? data[0] : data;
       if (!r || !inp.isConnected) return;
@@ -199,7 +199,7 @@ export async function renderOnboarding(root, { profile, flags }) {
         const v = inp.value.trim();
         if (!v) continue;
         const c = dollarsToCents(v);
-        if (c == null) { inp.setAttribute('aria-invalid', 'true'); bad = bad || inp; } else want.set(k, c);
+        if (c === null || c === undefined) { inp.setAttribute('aria-invalid', 'true'); bad = bad || inp; } else want.set(k, c);
       }
       if (bad) { bad.focus(); return ['cleaner.onboarding.error.price']; }
       if (!want.size) { inputs[0].inp.focus(); return ['cleaner.onboarding.error.services']; }
