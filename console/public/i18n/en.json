@@ -19,7 +19,7 @@
   "console.signin.error.network": "We couldn't reach the console. Check your connection and try again.",
   "console.signin.error.rate": "Too many tries. Wait a few minutes, then try again.",
   "console.noaccess.title": "This account can't use the console",
-  "console.noaccess.body": "Only the console account has access. Sign out and sign in with that account.",
+  "console.noaccess.body": "Only the console account has access. Admin accounts from the customer site can't open the console. Sign out and sign in with the console account.",
   "console.noaccess.cta": "Sign out",
 
   "console.mfa.enroll.title": "Set up your authenticator app",

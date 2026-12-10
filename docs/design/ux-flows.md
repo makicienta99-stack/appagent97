@@ -8,7 +8,7 @@ Principles: one main action per screen, in the thumb zone. The total price (serv
 
 | Persona | Need | Design consequence |
 |---|---|---|
-| Recurring homeowner (priority) | Same cleaner, repeat bookings | Saved address, frequency choice in booking, Bookings tab |
+| Recurring homeowner (priority) | Same cleaner, repeat bookings | Saved address, same cleaner re-booked from the Bookings tab (recurring schedules and discounts are out of this build, D-019) |
 | STR host / property manager (priority) | Fast, repeatable turnovers | Last-used service default, saved addresses, "Book again" (later) |
 | Cleaner (one-handed, bilingual) | Accept/decline fast, see price first | Bottom tabs, large buttons, price and net amount shown |
 | Admin (leader's staff) | Review pending cleaners, see bookings and fees | Read-mostly lists, no role editing |
@@ -25,7 +25,12 @@ Principles: one main action per screen, in the thumb zone. The total price (serv
 | `/cleaners/:id` | Profile, services, reviews, "Book {name}" | public | Find a cleaner |
 | `/book/:cleanerId` | Booking flow (full-screen modal, 4 steps) | public until step 4 submit | (modal) |
 | `/bookings` | Upcoming / Past; `/bookings/:id` detail, cancel, review | signed in | Bookings |
-| `/dashboard` | Role-aware (below) | signed in | Account or Today |
+| `/dashboard` | Role-aware: customer dashboard, or the cleaner's Today (an `admin` is redirected to `/admin`) | signed in | Account or Today |
+| `/jobs`, `/jobs/:id` | Cleaner jobs list and job detail (`job.html`) | cleaner | Jobs |
+| `/schedule` | Weekly availability and blocked dates | cleaner | Schedule |
+| `/earnings` | Completed jobs and amounts received (payouts not connected) | cleaner | Earnings |
+| `/onboarding` | Cleaner onboarding (resumable draft) | cleaner | none |
+| `/admin` | Admin views (`?view=overview\|users\|cleaners\|bookings\|fees`) | role `admin` + authenticator (`aal2`) | none |
 | `/how-it-works`, `/resources` | Content | public | footer + Account |
 | `/signin`, `/signup`, `/reset` | Auth (`/signup` shows the closed state when the flag is off) | public | none |
 | `/offline` | Offline fallback page | cached | none |
@@ -33,11 +38,11 @@ Principles: one main action per screen, in the thumb zone. The total price (serv
 Tab bars (3 to 5, labelled, always visible, never disabled; empty states live inside):
 
 - Customer: Home · Find a cleaner · Bookings · Account (`nav.home`, `nav.search`, `nav.bookings`, `nav.account`).
-- Cleaner: Today · Jobs · Schedule · Earnings · Account (`cleaner.dash.title`, `nav.jobs`, `nav.schedule`, `nav.earnings`, `nav.account`).
-- Admin: segmented control at the top of `/dashboard` (Overview, Users, Cleaners, Bookings, Fees); tab bar is the customer one. Admin is a desktop-leaning view, but must work at 320 px.
+- Cleaner: Today `/dashboard` · Jobs `/jobs` · Schedule `/schedule` · Earnings `/earnings` · Account `/account` (`cleaner.dash.title`, `nav.jobs`, `nav.schedule`, `nav.earnings`, `nav.account`).
+- Admin: `/admin` with a segmented control at the top (Overview, Users, Cleaners, Bookings, Fees). It needs role `admin` and an authenticator code (`aal2`); without a factor the user is sent to `/account/security` (`error.mfa_required`). `super_admin` is the Agent Console only and has no page on this site. Admin is a desktop-leaning view, but must work at 320 px.
 - Signed out: Home · Find a cleaner · Sign in. Top bar on large screens replaces tabs; Help (`app.help`) is in the same place on every screen (WCAG 3.2.6) and language switch (EN/ES) sits in Account and the top bar.
 
-`/dashboard` renders by `profiles.role` plus the cleaner/customer profile: customer dashboard (default), cleaner dashboard ("Today"), admin views (`super_admin` or a future admin role; guarded server-side, the UI only hides). A non-admin who opens an admin view sees `admin.denied.*`.
+`/dashboard` renders by `profiles.role`: `customer` (customer dashboard) or `cleaner` ("Today"); an `admin` is redirected to `/admin`. Guards are in the database; the UI only hides. A non-admin who opens `/admin` sees `admin.denied.*`. Role labels: `role.customer`, `role.cleaner`, `role.admin` (`role.super_admin` exists only for display in lists).
 
 ### Agent Console (separate site)
 
@@ -69,7 +74,7 @@ Console tabs: Agents · Proposals (with a count badge, text count not color only
 
 1. Home: ZIP field (`home.zip.label`) + primary "Find a cleaner". Or tab "Find a cleaner".
 2. `/search?zip=…`: list sorted by rating; filters sheet (service, language, background-check-completed only, sort). Result count announced via `role="status"` (`common.results`).
-3. Tap a card to open `/cleaners/:id`: header (photo with alt, name, rating, background-check badge with text), services and prices, reviews, availability, sticky primary button "Book {name}".
+3. Tap a card to open `/cleaners/:id`: header (name, rating, background-check badge with text), services and prices, reviews, availability, sticky primary button "Book {name}".
 
 States:
 
@@ -91,10 +96,10 @@ Wireframe (mobile, 390 px):
 │ [ ZIP or city          ] [⚙ Filters]
 │ 12 results      Sort: Top rated ▾
 │ ┌──────────────────────────┐ │
-│ │ (photo) Ana M.  ★4.9 (31)│ │
+│ │ Ana M.          ★4.9 (31)│ │
 │ │ ✔ Background check done  │ │  badge = icon + text
 │ │ Speaks English, Spanish  │ │
-│ │ From $120        1.2 mi  │ │
+│ │ From $120                │ │
 │ └──────────────────────────┘ │
 │ ┌──────────────────────────┐ │
 │ │ …                        │ │
@@ -119,7 +124,7 @@ Full-screen modal (HIG: multistep tasks are not stacked sheets), 4 steps, Back o
 
 | Step | Fields | Notes |
 |---|---|---|
-| 1 Service and home | Service, home size, frequency, add-ons | Prefilled from the profile's service; last-used default for returning users |
+| 1 Service and home | Service, home size (no frequency, no add-ons in this build) | Prefilled from the profile's service; last-used default for returning users |
 | 2 Date and time | Date (native date input), arrival window (radio group) | Unavailable windows show text "not available" (`book.time.unavailable`), not only grey. Min 24 h ahead |
 | 3 Address | Street, unit, city, ZIP, access notes | Saved addresses offered first (WCAG 3.3.7); `autocomplete` attributes; "Save this address" checkbox |
 | 4 Review and book | Read-only summary + price lines + total | Total from the server quote; primary "Request booking for $168.00" |
@@ -177,7 +182,7 @@ Acceptance criteria:
 
 ### 4.3 Manage reservations (customer)
 
-`/bookings`: segmented control Upcoming / Past, cards with cleaner, date, status, total. Detail: summary, status timeline as text, actions: Change date or time (sheet, large detent), Message cleaner (later), Cancel booking (confirm sheet; `bookings.cancel.body.free` or `.late`), Review (after completed).
+`/bookings`: segmented control Upcoming / Past, cards with cleaner, date, status, total. Detail: summary, status timeline as text, actions: Cancel booking (confirm sheet; `bookings.cancel.body.free` or `.late`), Review (after completed). To change the date, cancel and book again; there is no reschedule and no messaging in this build.
 
 States: empty (`bookings.empty.*`, button to search), loading skeletons, error (`bookings.error.*`), offline (cached with `bookings.offline`; cancel disabled with reason), declined/expired (`status.declined.help`, `status.expired.help` with "Find a cleaner" button).
 
@@ -204,9 +209,9 @@ Acceptance criteria:
 
 ### 5.1 Register and profile (onboarding)
 
-Entry: `/signup` with role "Work as a cleaner" or Home "Join CleanConnect". Steps (modal, resumable draft, `cleaner.onboarding.draft`): About you (name, photo, bio, languages, years) → Services and prices (checkboxes with a price field each; shows what the cleaner receives after 15% commission) → Where you work (ZIPs) → Review and submit. Final screen: "Profile submitted" and the honest background-check box (`cleaner.onboarding.bg.*`: Pending, vendor not connected).
+Entry: `/signup` with role "Work as a cleaner" or Home "Join CleanConnect". Steps (modal, resumable draft, `cleaner.onboarding.draft`): About you (name, bio, languages, years) → Services and prices (checkboxes with a price field each; shows what the cleaner receives after 15% commission) → Where you work (ZIPs) → Review and submit. Final screen: "Profile submitted" and the honest background-check box (`cleaner.onboarding.bg.*`: Pending, vendor not connected).
 
-Rules: cleaners set their own prices, accept or decline freely, no mandated methods (worker-classification risk: copy never says "assigned" or "required"). Photo: JPG/PNG up to 5 MB with alt text from the name; upload errors fixable (`cleaner.onboarding.error.photo*`).
+Rules: cleaners set their own prices, accept or decline freely, no mandated methods (worker-classification risk: copy never says "assigned" or "required"). No profile photo in this build. Submitting an incomplete profile shows `cleaner.onboarding.error.incomplete` (server code `profile_incomplete`). Status labels: `cleaner.status.*` (draft, pending_review, changes_requested, approved, suspended) with `.help` text.
 
 Acceptance criteria:
 - [ ] A cleaner can save a draft and resume; nothing is public until submitted and approved by admin.
@@ -262,17 +267,17 @@ Acceptance criteria:
 
 ### Sign-up closed state (flag `signup_open = false`)
 
-`/signup` renders `auth.closed.*` instead of the form: explanation, optional "Notify me" email (single field, stored as a waitlist entry only if Iris/Rafael provide a table; otherwise hide the form and show only the text and Browse button), invite line, "Already invited? Sign in", and "Browse cleaners". Home and How it works keep a "Join" button that leads here. Sign in, reset and Google continue to work for invited accounts. When the flag is true the normal form (`auth.signup.*`) shows; the flag is read at runtime so the switch is a config change.
+`/signup` renders `auth.closed.*` instead of the form: explanation only (no email field and no waitlist: D-019 item 4), invite line, "Already invited? Sign in", and "Browse cleaners". Home and How it works keep a "Join" button that leads here. Sign in, reset and Google continue to work for invited accounts. When the flag is true the normal form (`auth.signup.*`) shows; the flag is read at runtime so the switch is a config change.
 
 Acceptance:
 - [ ] With the flag off, no password or name field for creating an account appears, and direct POST attempts are not offered by the UI.
-- [ ] The closed page has one primary button (Notify me, or Browse cleaners if the waitlist is off).
+- [ ] The closed page has one primary button, "Browse cleaners" (`auth.closed.browse`), and no email field.
 - [ ] Sign in link is present; flipping the flag swaps to the form without a code change.
 
 ## 7. Auth flows (WCAG 3.3.8, 3.3.7)
 
 - Sign in: email, password (show/hide button with `aria-pressed` and a name), "Continue with Google" (follows Google's branding; accessible name from `auth.google`), Forgot password link. Fields use `autocomplete="username"`/`current-password`, allow paste, no CAPTCHA or puzzle. Error: neutral wording (`auth.signin.error.invalid`), never says which part is wrong.
-- Sign up (when open): name, email, password (`new-password`), role choice; then "Check your email" with resend. No second password field (3.3.7); show/hide instead. Password hint says 8 characters and that passphrases work.
+- Sign up (when open): name, email, password (`new-password`), role choice; then "Check your email" with resend. No second password field (3.3.7); show/hide instead. Minimum password length is 10 characters (D-016); the hint says so and that passphrases work (`auth.signup.password.hint`, `auth.signup.error.password`, `auth.reset.new.error.password`).
 - Reset: email, neutral confirmation (`auth.reset.sent.*`, always shown whether or not the account exists), new password screen from the link; expired link error with route back.
 - Google return on iPhone installed PWA may land in Safari: if the session isn't present after return, show `auth.google.error` with the email option.
 - Session expired: `auth.session.expired`, return to where they were.
@@ -286,7 +291,7 @@ Acceptance:
 - [ ] After sign-in the user returns to the page they came from (booking step 4, bookings).
 - [ ] Rate-limit and network errors have their own messages and keep typed email.
 
-## 8. Admin views (`/dashboard`, role-aware)
+## 8. Admin views (`/admin`, role `admin` + authenticator)
 
 | View | Content | Key actions |
 |---|---|---|
@@ -315,7 +320,7 @@ Wireframe (cleaners):
 ```
 
 Acceptance:
-- [ ] A non-admin gets `admin.denied.*` and the API returns 403 (UI hiding is not security).
+- [ ] A non-admin gets `admin.denied.*` and the API returns 403 (UI hiding is not security). An `admin` without an authenticator code (`mfa_required`) is sent to `/account/security`. A `super_admin` is not an admin on this site.
 - [ ] No control changes a user's role anywhere in the UI.
 - [ ] No control sets a background check to Completed.
 - [ ] Approve and Request changes each confirm; result announced.
@@ -432,7 +437,7 @@ Files: `public/i18n/en.json`, `public/i18n/es.json` (flat dot-keys, identical ke
 | `home.*`, `install.*` | Home, install hint |
 | `search.*` | Search and filters |
 | `cleaner.*` | Public profile (`cleaner.profile`, `.about`, `.badge.bg.*`), cleaner onboarding (`cleaner.onboarding.*`), schedule (`cleaner.schedule.*`), cleaner dashboard (`cleaner.dash.*`), request answer (`cleaner.request.*`), complete (`cleaner.complete.*`) |
-| `service.*` | Service names, sizes, frequency, add-ons |
+| `service.*` | Service names and sizes (frequency and add-on keys are unused, see below) |
 | `book.*` | Booking flow, price review, success, errors |
 | `bookings.*`, `status.*` | Reservation list, detail, cancel; status names and help |
 | `review.*` | Review sheet |
@@ -447,4 +452,8 @@ Files: `public/i18n/en.json`, `public/i18n/es.json` (flat dot-keys, identical ke
 
 Status keys the server returns map as: `requested`, `accepted`, `declined`, `canceled`, `expired`, `completed` to `status.<value>`; service ids `standard`, `deep`, `moveout`, `str`, `postconstruction` to `service.<id>`; background-check states `pending`, `completed`, `none` to `cleaner.badge.bg.<value>`. Server error codes should map to the `*.error.*` keys listed in each flow; the server returns codes, not sentences.
 
-Open items for the team: the waitlist email field needs a table (Rafael) or is dropped; the exact reply deadline for cleaners is assumed 24 h (Iris to confirm); `book.success.body` expects a formatted `{deadline}`; whether `/signup` role choice includes "cleaner" in closed state (invite only).
+Server error codes and their keys (07 section 5): `sign_in_required` `error.signin.required`; `not_allowed` `error.forbidden`; `mfa_required` `error.mfa_required` (plus redirect); `invalid_zip` `search.error.zip` / `book.error.zip`; `area_not_served` `search.error.area`; `too_soon` `book.error.date`; `slot_unavailable` `book.error.unavailable`; `price_changed` `book.error.price`; `rate_limited` `error.rate`; `request_taken` `cleaner.request.error.taken`; `window_conflict` `cleaner.request.error.conflict`; `invalid_transition` `error.invalid_transition`; `already_reviewed` `review.already`; `invalid_rating` `review.error.rating`; `profile_incomplete` `cleaner.onboarding.error.incomplete`; `payments_not_enabled` `error.payments_not_enabled`; `background_checks_not_enabled` `error.background_checks_not_enabled`; HTTP 503 `unavailable` `error.unavailable`; anything else `error.generic.body`. Enum keys: `status.<booking_status>` (including `status.expired`, `status.expired.help`, `status.expired.cleanerHelp`), `cleaner.status.<cleaner_status>`, `county.<county>`, `role.<user_role>`.
+
+Unused keys (kept so nothing breaks; builders must not render them, because the features are out of this build per D-019 and 07 section 3): `service.addon.*`, `service.frequency.*`, `book.frequency.label`, `book.addons.label`, `book.review.discount`, `bookings.detail.reschedule`, `bookings.detail.contact`, `search.sort.nearest`, `search.card.distance`, `cleaner.onboarding.photo`, `cleaner.onboarding.photo.alt`, `cleaner.onboarding.error.photoSize`, `cleaner.onboarding.error.photoType`, `auth.closed.email`, `auth.closed.thanks`, `auth.closed.error`, `cleaner.dash.membership.cta`, `cleaner.dash.membership.notified`. A later decision can bring them back.
+
+Open items for the team: the exact reply deadline for cleaners is assumed 24 h (Iris to confirm); `book.success.body` expects a formatted `{deadline}`; whether `/signup` role choice includes "cleaner" in closed state (invite only). Resolved by D-019: no waitlist, password minimum 10, admin at `/admin`.
