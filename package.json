@@ -1,0 +1,33 @@
+{
+  "name": "cleanconnect-sf",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CleanConnect SF customer site: static PWA in public/, Netlify Functions in netlify/functions, Supabase for data and auth.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build-web.mjs && npm run test:netlify",
+    "build:web": "node scripts/build-web.mjs",
+    "dev": "node --env-file-if-exists=.env scripts/build-web.mjs --watch & WATCH_PID=$! ; npx --yes netlify-cli dev --port 8888; kill $WATCH_PID",
+    "lint": "eslint .",
+    "test:netlify": "npm run lint && npm run test:unit",
+    "test:unit": "vitest run tests/unit",
+    "test:e2e": "playwright test",
+    "test:db": "supabase test db"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@netlify/functions": "^7.0.0",
+    "@playwright/test": "^1.65.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "vitest": "^5.1.2"
+  }
+}
