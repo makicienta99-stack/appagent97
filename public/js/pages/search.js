@@ -35,9 +35,8 @@ const hasFilters = () => Boolean(state.service || state.lang || state.bg || stat
 function card(c) {
   const price = formatMoney(c.from_price_cents);
   const hasRating = Number(c.rating_count) > 0;
-  const label = [t('search.card.view', { name: c.display_name }), hasRating ? t('common.rating', { rating: Number(c.rating_avg).toFixed(1) }) : t('search.card.new'), t('search.card.from', { price })].join('. ');
   const href = `/cleaners/${encodeURIComponent(c.cleaner_id)}${state.zip ? `?zip=${state.zip}` : ''}`;
-  return el('article', null, el('a', { class: 'card card--link cleaner-card', href, 'aria-label': label },
+  return el('article', null, el('a', { class: 'card card--link cleaner-card', href },
     el('div', { class: 'cleaner-card__head' }, avatar(c.display_name), el('div', null, el('h3', { class: 'card__title' }, c.display_name), hasRating ? ratingEl(c.rating_avg, c.rating_count) : el('span', { class: 'text-3' }, t('search.card.new')))),
     el('div', { class: 'badges' }, bgBadge(c.background_check_status)),
     (c.languages || []).length ? el('p', { class: 'card__meta' }, t('search.card.languages', { languages: formatLanguages(c.languages) })) : null,

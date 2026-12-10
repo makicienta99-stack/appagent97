@@ -11,9 +11,9 @@ const descOf = (r) => (has(`resources.${r.id}.desc`) ? t(`resources.${r.id}.desc
 
 function link(r) {
   const title = titleOf(r);
-  const attrs = { class: 'list-row', href: r.href };
-  if (r.external) Object.assign(attrs, { target: '_blank', rel: 'noopener noreferrer', 'aria-label': t('resources.link.external', { label: title }) });
   const desc = descOf(r);
+  const attrs = { class: 'list-row', href: r.href };
+  if (r.external) Object.assign(attrs, { target: '_blank', rel: 'noopener noreferrer', 'aria-label': t('resources.link.external', { label: desc ? `${title} ${desc}` : title }) });
   return el('li', null, el('a', attrs, el('span', { class: 'list-row__main' }, el('span', { class: 'list-row__title' }, title), desc && el('span', { class: 'list-row__sub' }, desc)),
     r.external ? el('span', { 'aria-hidden': 'true' }, '↗') : null));
 }
