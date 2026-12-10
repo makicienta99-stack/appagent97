@@ -8,11 +8,11 @@ description: "Roles for CleanConnect: profiles table linked to auth.users, role 
 Tested examples: `knowledge/supabase-auth-engineer/examples/01-*` (SQL) and `02-*` (`requireSuperAdmin`). Also apply `row-level-security`, `pgtap-database-tests`, `netlify-functions`, `secrets-management`.
 
 **Database**
-- `profiles(id uuid pk references auth.users on delete cascade, role text not null default 'user' check (role in ('user','super_admin')), ...)`, RLS on.
+- `profiles(id uuid pk references auth.users on delete cascade, role user_role not null default 'customer' (enum: customer, cleaner, admin, super_admin; D-019), ...)`, RLS on.
 - `revoke all` from `anon, authenticated`, then `grant select` and `grant update (<harmless columns>)`. Never grant update on `role` or `id`; no insert or delete grant.
 - Policies: select and update only `(select auth.uid()) = id`, `to authenticated`.
 - Create the row with a trigger on `auth.users` (`security definer`, `set search_path = ''`, in a non-exposed schema, execute revoked). It never reads a role from metadata.
-- Only the leader sets `super_admin`, by hand (D-013). Never use `user_metadata` for roles.
+- Customer or cleaner is chosen once via RPC `choose_account_type` (only while `account_type_chosen_at` is null; never admin/super_admin). `admin` (customer site, needs aal2, `private.is_admin()`) and `super_admin` (console only, no DB privileges) are set only by the leader, by hand (D-013, D-019). Never use `user_metadata` for roles.
 - Every change ships with a test that proves: reads own row only, cannot change role, cannot insert another profile, anon reads nothing.
 
 **Functions (every request, no exceptions)**

@@ -6,7 +6,7 @@ insert into auth.users (id, raw_user_meta_data) values
 -- trigger made both rows, and the metadata role was ignored
 do $$ begin
   if (select count(*) from public.profiles) <> 2 then raise exception 'FAIL: trigger did not create profiles'; end if;
-  if (select role from public.profiles where id = '00000000-0000-0000-0000-00000000000a') <> 'user'
+  if (select role from public.profiles where id = '00000000-0000-0000-0000-00000000000a') <> 'customer'
     then raise exception 'FAIL: signup metadata set the role'; end if;
 end $$;
 
@@ -75,7 +75,7 @@ set role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a","role":"authenticated"}', false);
 do $$ begin
   if (select role from public.profiles) <> 'super_admin' then raise exception 'FAIL: promotion not visible'; end if;
-  begin update public.profiles set role = 'user' where id = auth.uid();
+  begin update public.profiles set role = 'customer' where id = auth.uid();
     raise exception 'FAIL: super_admin could edit own role';
   exception when insufficient_privilege then null; end;
 end $$;

@@ -5,7 +5,7 @@ create schema if not exists private;  -- not exposed through the Data API
 create table public.profiles (
   id         uuid primary key references auth.users (id) on delete cascade,
   full_name  text check (char_length(full_name) <= 100),
-  role       text not null default 'user' check (role in ('user', 'super_admin')),
+  role       text not null default 'customer' check (role in ('customer', 'cleaner', 'admin', 'super_admin')),
   created_at timestamptz not null default now()
 );
 alter table public.profiles enable row level security;
