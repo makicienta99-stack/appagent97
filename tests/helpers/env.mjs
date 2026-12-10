@@ -18,7 +18,7 @@ export const ACCOUNTS = {
     ? { ...pair('E2E_CONSOLE_EMAIL', 'E2E_CONSOLE_PASSWORD'), totpSecret: e.E2E_CONSOLE_TOTP_SECRET } : null,
 };
 /** A ZIP that the seed data serves (local stack seed.sql). */
-export const SEEDED_ZIP = e.E2E_ZIP || '33101';
+export const SEEDED_ZIP = e.E2E_ZIP || '33131';
 
 export const missing = (role) => ({
   customer: 'E2E_CUSTOMER_EMAIL / E2E_CUSTOMER_PASSWORD',
