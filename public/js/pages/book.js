@@ -2,7 +2,7 @@ import { initPage, mountInstall } from '../lib/app-shell.js';
 import { $, el, clear, announce, skeletons, errorState, pathId, openSheet, setBusy, icon } from '../lib/dom.js';
 import { t, onLangChange } from '../lib/i18n.js';
 import { select, rpc } from '../lib/api.js';
-import { formatMoney, formatWindow, formatDate, formatDateTime, todayISO } from '../lib/format.js';
+import { formatMoney, formatWindow, formatDateTime, todayISO } from '../lib/format.js';
 
 const ctx = await initPage({ titleKey: 'book.title', nav: 'public' });
 const { profile, flags } = ctx;

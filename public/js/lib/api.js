@@ -21,6 +21,10 @@ export const ERROR_KEYS = {
   payments_not_enabled: 'membership.soon.body',
   background_checks_not_enabled: 'cleaner.onboarding.bg.body',
   network: 'error.generic.body',
+  service_unavailable: 'book.review.quoteError',   // quote_booking: every failure
+  invalid_price: 'error.generic.body',
+  payload_too_large: 'error.generic.body',        // 413
+  method_not_allowed: 'error.generic.body',       // 405
 };
 export const ERROR_FALLBACK_KEY = 'error.generic.body';
 
@@ -115,7 +119,7 @@ export async function callFunction(path, body) {
     try { payload = await res.json(); } catch { /* empty body */ }
     if (res.ok) return { data: payload, error: null };
     let code = payload && typeof payload.error === 'string' ? payload.error : null;
-    if (!code) code = res.status === 401 ? 'sign_in_required' : res.status === 403 ? 'not_allowed' : res.status === 429 ? 'rate_limited' : res.status === 501 ? 'payments_not_enabled' : 'unknown';
+    if (!code) code = res.status === 401 ? 'sign_in_required' : res.status === 403 ? 'not_allowed' : res.status === 429 ? 'rate_limited' : res.status === 501 ? 'payments_not_enabled' : res.status === 413 ? 'payload_too_large' : res.status === 405 ? 'method_not_allowed' : 'unknown';
     const e = { code, key: errorKey(code), status: res.status };
     maybeRedirectMfa(e);
     return { data: null, error: e };

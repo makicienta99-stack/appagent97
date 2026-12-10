@@ -35,7 +35,7 @@ function supabaseStub({ users = {}, profiles = {}, throwOn = null, down = false 
 }
 
 async function run({ token, header, role, aal = 'aal1', opts = {}, req = {}, stub = {} }) {
-  const jwt = token === undefined ? makeJwt({ aal }) : token;
+  const jwt = token === undefined ? makeJwt({ aal, iss: `${URL_}/auth/v1` }) : token;
   const f = supabaseStub({ users: { [jwt]: A }, profiles: role ? { [A]: role } : {}, ...stub });
   const headers = new Headers(req.headers ?? {});
   const authHeader = header !== undefined ? header : `Bearer ${jwt}`;
@@ -137,7 +137,7 @@ describe('requireUser: failing closed', () => {
     const { res } = await run({ role: 'customer', stub: { throwOn: '/rest/v1/profiles' } });
     expect(res.ok).toBe(false);
     expect(res.response.status).toBe(503);
-  });
+  }, 20_000); // supabase-js retries a thrown network error with back-off, so the 503 arrives late (reported to Alma)
   it('error bodies are generic: no token, no upstream text', async () => {
     const jwt = makeJwt();
     const { res } = await run({ token: jwt, role: null });

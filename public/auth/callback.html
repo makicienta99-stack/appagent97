@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Signing you in · CleanConnect SF</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0E7C86" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1418" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-page="auth-callback">
+<a class="skip-link" href="#main" data-i18n="app.skip">Skip to main content</a>
+<div class="app-shell">
+<div class="banner banner--offline" role="status" hidden data-i18n="offline.banner">You're offline. Some things may be out of date.</div>
+<header class="topbar glass"><a class="topbar__brand" href="/">CleanConnect SF</a><div class="topbar__actions"></div></header>
+<nav class="sidenav glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+<main class="app-main" id="main" tabindex="-1">
+<section class="stack" aria-labelledby="cb-title">
+<h1 id="cb-title" tabindex="-1" data-i18n="auth.signin.working">Signing you in…</h1>
+<p id="cb-status" role="status" data-i18n="common.loading">Loading…</p>
+<div id="cb-error" class="stack" hidden>
+<p id="cb-error-body" role="alert"></p>
+<a class="btn btn--primary btn--block" href="/signin" data-i18n="nav.signin">Sign in</a>
+<p><a href="/reset" data-i18n="auth.signin.forgot">Forgot your password?</a></p>
+</div>
+</section>
+</main>
+<nav class="tabbar glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+</div>
+<div class="toast-region" aria-live="polite"></div>
+<script type="module" src="/dist/auth-callback.js"></script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+[
+  {
+    "id": "docs.business",
+    "href": "https://github.com/makicienta99-stack/appagent97/tree/main/docs/01-business-model.md",
+    "external": true,
+    "group": "docs"
+  },
+  {
+    "id": "docs.pwa",
+    "href": "https://github.com/makicienta99-stack/appagent97/tree/main/docs/02-pwa-installability.md",
+    "external": true,
+    "group": "docs"
+  },
+  {
+    "id": "docs.architecture",
+    "href": "https://github.com/makicienta99-stack/appagent97/tree/main/docs/03-architecture.md",
+    "external": true,
+    "group": "docs"
+  },
+  {
+    "id": "docs.testing",
+    "href": "https://github.com/makicienta99-stack/appagent97/tree/main/docs/05-testing-accessibility.md",
+    "external": true,
+    "group": "docs"
+  },
+  {
+    "id": "docs.plan",
+    "href": "https://github.com/makicienta99-stack/appagent97/tree/main/docs/06-build-plan.md",
+    "external": true,
+    "group": "docs"
+  },
+  {
+    "id": "docs.decisions",
+    "href": "https://github.com/makicienta99-stack/appagent97/tree/main/docs/decisions.md",
+    "external": true,
+    "group": "docs"
+  },
+  {
+    "id": "links.hig",
+    "href": "https://developer.apple.com/design/human-interface-guidelines/",
+    "external": true,
+    "group": "links"
+  },
+  {
+    "id": "links.wcag",
+    "href": "https://www.w3.org/TR/WCAG22/",
+    "external": true,
+    "group": "links"
+  },
+  {
+    "id": "links.supabase",
+    "href": "https://supabase.com/docs",
+    "external": true,
+    "group": "links"
+  },
+  {
+    "id": "links.netlify",
+    "href": "https://docs.netlify.com/",
+    "external": true,
+    "group": "links"
+  },
+  {
+    "id": "links.mdn",
+    "href": "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps",
+    "external": true,
+    "group": "links",
+    "label": "MDN Web Docs: Progressive web apps"
+  }
+]

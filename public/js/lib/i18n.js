@@ -25,13 +25,13 @@ export function has(key) { return Object.prototype.hasOwnProperty.call(messages,
 
 export function t(key, params) {
   let s = messages[key];
-  if (params && params.count === 1 && messages[`${key}.one`] != null) s = messages[`${key}.one`];
-  if (s == null) {
+  if (params && params.count === 1 && messages[`${key}.one`] !== undefined) s = messages[`${key}.one`];
+  if (s === undefined) {
     if (!warned.has(key)) { warned.add(key); if (typeof console !== 'undefined') console.warn(`[i18n] missing key: ${key}`); }
     return key;
   }
   if (!params) return s;
-  return s.replace(/\{(\w+)\}/g, (m, k) => (params[k] != null ? String(params[k]) : m));
+  return s.replace(/\{(\w+)\}/g, (m, k) => (params[k] !== undefined && params[k] !== null ? String(params[k]) : m));
 }
 
 async function load(l) {

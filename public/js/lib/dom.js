@@ -8,7 +8,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function appendChildren(node, children) {
   for (const c of children) {
-    if (c == null || c === false) continue;
+    if (c === null || c === undefined || c === false) continue;
     if (Array.isArray(c)) appendChildren(node, c);
     else node.append(c instanceof Node ? c : document.createTextNode(String(c)));
   }
@@ -19,7 +19,7 @@ export function el(tag, attrs, ...children) {
   const node = document.createElement(tag);
   if (attrs) {
     for (const [k, v] of Object.entries(attrs)) {
-      if (v == null || v === false) continue;
+      if (v === null || v === undefined || v === false) continue;
       if (k === 'class' || k === 'className') node.className = v;
       else if (k === 'text') node.textContent = v;
       else if (k === 'dataset') Object.assign(node.dataset, v);

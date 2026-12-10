@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Create your account · CleanConnect SF</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0E7C86" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1418" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-page="signup">
+<a class="skip-link" href="#main" data-i18n="app.skip">Skip to main content</a>
+<div class="app-shell">
+<div class="banner banner--offline" role="status" hidden data-i18n="offline.banner">You're offline. Some things may be out of date.</div>
+<header class="topbar glass"><a class="topbar__brand" href="/">CleanConnect SF</a><div class="topbar__actions"></div></header>
+<nav class="sidenav glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+<main class="app-main" id="main" tabindex="-1">
+<section class="stack" aria-labelledby="signup-title">
+<h1 id="signup-title" data-i18n="auth.signup.title">Create your account</h1>
+<section id="closed" class="stack" hidden>
+<h2 data-i18n="auth.closed.title">Sign-up is opening soon</h2>
+<p data-i18n="auth.closed.body">We're getting ready to welcome new members. Sign-up opens soon. You can browse cleaners now.</p>
+<p class="text-2" data-i18n="auth.closed.invite">Have an invite? Use the link we sent you.</p>
+<a class="btn btn--primary btn--block" href="/search" data-i18n="auth.closed.cta">Browse cleaners</a>
+<p><a href="/signin" data-i18n="auth.closed.signin">Already invited? Sign in</a></p>
+</section>
+<form id="signup-form" class="stack" novalidate hidden>
+<div class="form-error-summary" role="alert" tabindex="-1" data-form-alert hidden></div>
+<div class="field">
+<label class="field__label" for="name" data-i18n="auth.signup.name">Full name</label>
+<input class="input" id="name" name="name" type="text" autocomplete="name" maxlength="120" required>
+</div>
+<div class="field">
+<label class="field__label" for="email" data-i18n="auth.signup.email">Email</label>
+<input class="input" id="email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
+</div>
+<div class="field">
+<label class="field__label" for="password" data-i18n="auth.signup.password">Password</label>
+<div class="row">
+<input class="input" id="password" name="password" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" required aria-describedby="password-hint">
+<button class="btn btn--ghost" type="button" id="password-toggle" aria-controls="password" data-i18n="common.showPassword">Show password</button>
+</div>
+<p class="field__hint" id="password-hint" data-i18n="auth.signup.password.hint">At least 10 characters. A passphrase works well.</p>
+</div>
+<fieldset class="field" id="role-field" aria-describedby="role-hint">
+<legend class="field__label" data-i18n="auth.signup.role">I want to</legend>
+<label class="check"><input type="radio" name="role" value="customer" checked> <span data-i18n="auth.signup.role.customer">Book cleanings</span></label>
+<label class="check"><input type="radio" name="role" value="cleaner"> <span data-i18n="auth.signup.role.cleaner">Work as a cleaner</span></label>
+<p class="field__hint" id="role-hint" data-i18n="welcome.note">You can't change this later. Contact support if you picked the wrong one.</p>
+</fieldset>
+<button class="btn btn--primary btn--block" id="signup-submit" type="submit" data-i18n="auth.signup.cta">Create account</button>
+<p class="text-3 text-s" data-i18n="auth.signup.terms">By creating an account you agree to the Terms and the Privacy Policy.</p>
+</form>
+<section id="check-email" class="stack" aria-labelledby="check-title" hidden>
+<h2 id="check-title" tabindex="-1" data-i18n="auth.signup.check.title">Check your email</h2>
+<p id="check-body"></p>
+<button class="btn" id="resend" type="button" data-i18n="auth.signup.check.resend">Send the email again</button>
+</section>
+<div id="google-slot" class="stack" hidden>
+<p class="text-2" data-i18n="auth.or">or</p>
+<button class="btn btn--block" id="google" type="button" data-i18n="auth.google">Continue with Google</button>
+</div>
+<p><span data-i18n="auth.signup.haveAccount">Already have an account?</span> <a href="/signin" data-i18n="nav.signin">Sign in</a></p>
+</section>
+</main>
+<nav class="tabbar glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+</div>
+<div class="toast-region" aria-live="polite"></div>
+<script type="module" src="/dist/signup.js"></script>
+</body>
+</html>

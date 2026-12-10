@@ -112,5 +112,5 @@ $('#filters-btn').addEventListener('click', () => {
   });
 });
 
-onLangChange(() => { if (state.zip && lastTotal != null) run(); });
+onLangChange(() => { if (state.zip && lastTotal !== null) run(); });
 if (state.zip) { if (!/^\d{5}$/.test(state.zip)) { zipError(t('search.error.zip')); } else run(); }

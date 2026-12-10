@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Security · CleanConnect SF</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0E7C86" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1418" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-page="account-security">
+<a class="skip-link" href="#main" data-i18n="app.skip">Skip to main content</a>
+<div class="app-shell">
+<div class="banner banner--offline" role="status" hidden data-i18n="offline.banner">You're offline. Some things may be out of date.</div>
+<header class="topbar glass"><a class="topbar__brand" href="/">CleanConnect SF</a><div class="topbar__actions"></div></header>
+<nav class="sidenav glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+<main class="app-main" id="main" tabindex="-1">
+<section class="stack" aria-labelledby="sec-title">
+<h1 id="sec-title" data-i18n="account.security.title">Security</h1>
+<div id="sec-loading" aria-busy="true"><span class="skeleton skeleton--card" aria-hidden="true"></span></div>
+<div id="sec-error" hidden></div>
+<section id="sec-why" class="card stack-s" hidden>
+<h2 class="card__title" data-i18n="account.security.why.title">Why you need an authenticator</h2>
+<p data-i18n="account.security.why.body">Admin pages need a 6-digit code from an authenticator app, as well as your password. Set one up here to use /admin.</p>
+<p id="sec-status" role="status"></p>
+</section>
+<section id="sec-enroll" class="stack" aria-labelledby="enroll-title" hidden>
+<h2 id="enroll-title" tabindex="-1" data-i18n="account.security.enroll.title">Set up your authenticator app</h2>
+<p data-i18n="account.security.enroll.body">Scan the QR code with an authenticator app, then enter the 6-digit code it shows.</p>
+<img id="enroll-qr" width="200" height="200" alt="QR code to add CleanConnect to your authenticator app" data-i18n-attr="alt:account.security.enroll.qr.alt">
+<div class="stack-s">
+<p class="text-2" data-i18n="account.security.enroll.secret">Can't scan? Enter this key by hand</p>
+<p class="row"><code id="enroll-secret" translate="no"></code> <button class="btn btn--small" id="enroll-copy" type="button" data-i18n="account.security.enroll.copy">Copy key</button></p>
+</div>
+</section>
+<form id="code-form" class="stack" novalidate hidden>
+<h2 id="code-title" data-i18n="account.security.verify.title">Enter your authenticator code</h2>
+<div class="form-error-summary" role="alert" tabindex="-1" data-form-alert hidden></div>
+<div class="field">
+<label class="field__label" for="code" data-i18n="account.security.code">6-digit code</label>
+<input class="input" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" autocapitalize="none" spellcheck="false" required aria-describedby="code-hint">
+<p class="field__hint" id="code-hint" data-i18n="account.security.code.hint">From your authenticator app. You can paste it.</p>
+</div>
+<button class="btn btn--primary btn--block" id="code-submit" type="submit" data-i18n="account.security.verify.cta">Verify code</button>
+</form>
+<div id="sec-add" hidden><button class="btn btn--primary" id="add-factor" type="button" data-i18n="account.security.add">Set up authenticator</button></div>
+<section id="sec-factors" class="stack" aria-labelledby="factors-title" hidden>
+<h2 id="factors-title" data-i18n="account.security.factors.title">Your authenticators</h2>
+<ul class="list" id="factor-list"></ul>
+</section>
+<p id="sec-success" role="status" hidden></p>
+<p><a class="btn" id="sec-continue" href="/admin" hidden data-i18n="common.continue">Continue</a></p>
+</section>
+</main>
+<nav class="tabbar glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+</div>
+<div class="toast-region" aria-live="polite"></div>
+<script type="module" src="/dist/account-security.js"></script>
+</body>
+</html>
