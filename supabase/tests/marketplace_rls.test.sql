@@ -3,7 +3,7 @@
 -- update and delete each row, including the wrong user trying. Run with: supabase test db (pgTAP).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(0);
+select plan(108);
 
 -- Fixtures (inserted as the superuser running the test, like the SQL editor). The auth trigger creates the
 -- profiles; only id and raw_user_meta_data are used so this also runs on a minimal auth stub.
@@ -210,7 +210,8 @@ set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"a4000000-0000-0000-0000-000000000004","role":"authenticated","aal":"aal1"}';
 select is((select count(*)::int from public.cleaner_profiles where id = 'a4000000-0000-0000-0000-000000000004'), 1, 'k4 reads their own suspended profile');
 select is((select note from public.cleaner_review_notes), 'Suspended after a complaint', 'k4 reads their own note');
-select is((with u as (update public.cleaner_profiles set bio = 'x' where id = 'a4000000-0000-0000-0000-000000000004' returning 1) select count(*)::int from u), 0, 'a suspended cleaner cannot edit their profile');
+select lives_ok($$update public.cleaner_profiles set bio = 'x' where id = 'a4000000-0000-0000-0000-000000000004'$$, 'a suspended cleaner''s edit is filtered out without error');
+select is((select bio from public.cleaner_profiles where id = 'a4000000-0000-0000-0000-000000000004'), null, 'a suspended cleaner cannot edit their profile (bio unchanged)');
 
 -- ===== cleaner k5: no profile row yet; role cleaner may create exactly their own =====
 set local role authenticated;
