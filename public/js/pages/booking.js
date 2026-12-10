@@ -22,7 +22,7 @@ if (ctx) {
       el('div', { class: 'card stack-s' },
         line(t('book.review.cleaner'), name), line(t(`service.${b.service_id}`), t(`service.size.${b.home_size}`)), line(t('book.review.when'), formatWindow(b.service_date, b.time_window)),
         addr ? line(t('book.review.where'), `${addr.address_line}${addr.unit ? `, ${addr.unit}` : ''}, ${addr.city} ${addr.zip}`) : null),
-      el('div', { class: 'card stack-s' }, line(t('book.review.serviceprice'), formatMoney(b.price_cents)), line(t('book.review.bookingfee'), formatMoney(b.booking_fee_cents)), line(t('book.review.total'), formatMoney(b.total_cents), true),
+      el('div', { class: 'card stack-s' }, line(t('book.review.serviceprice'), formatMoney(b.price_cents)), line(t('book.review.bookingfeePercent', { percent: b.booking_fee_bps / 100 }), formatMoney(b.booking_fee_cents)), line(t('book.review.total'), formatMoney(b.total_cents), true),
         el('p', { class: 'text-3' }, t('book.review.paymentsSoon'))),
       b.status === 'declined' || b.status === 'expired' ? el('div', { class: 'banner' }, el('span', { class: 'banner__text' }, t(`status.${b.status}.help`)), el('a', { class: 'btn btn--primary btn--small', href: '/search' }, t('nav.search'))) : null,
       events.length ? el('ol', { class: 'stack-s' }, events.map((e) => el('li', null, `${t(`status.${e.to_status}`)} · ${formatDateTime(e.created_at)}`))) : null,
@@ -61,7 +61,7 @@ if (ctx) {
 
   async function load() {
     clear(root); root.setAttribute('aria-busy', 'true'); root.append(skeletons(2));
-    const { data, error } = await select('bookings', { columns: 'id, status, service_id, home_size, service_date, time_window, starts_at, price_cents, booking_fee_cents, total_cents, cleaner_profiles(display_name), booking_addresses(address_line, unit, city, zip), booking_events(to_status, created_at)', eq: { id }, maybeSingle: true });
+    const { data, error } = await select('bookings', { columns: 'id, status, service_id, home_size, service_date, time_window, starts_at, price_cents, booking_fee_bps, booking_fee_cents, total_cents, cleaner_profiles(display_name), booking_addresses(address_line, unit, city, zip), booking_events(to_status, created_at)', eq: { id }, maybeSingle: true });
     if (error) { clear(root); root.append(errorState({ onRetry: load })); return; }
     if (!data) { clear(root); root.setAttribute('aria-busy', 'false'); root.append(el('div', { class: 'empty' }, el('h2', { class: 'empty__title' }, t('notfound.title')), el('p', null, t('notfound.body')), el('a', { class: 'btn btn--primary', href: '/bookings' }, t('bookings.title')))); return; }
     const prev = b?.status; b = data;

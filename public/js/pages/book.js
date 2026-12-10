@@ -99,7 +99,7 @@ function stepReview() {
   const price = el('div', { class: 'card stack-s' });
   if (quoting) price.append(el('p', { role: 'status' }, t('book.review.quoting')), skeletons(1, 'text'));
   else if (quoteErr || !quote) price.append(el('p', { role: 'alert' }, t('book.review.quoteError')), el('button', { class: 'btn', type: 'button', onclick: fetchQuote }, t('common.retry')));
-  else price.append(line(t('book.review.serviceprice'), formatMoney(quote.price_cents)), line(t('book.review.bookingfee'), formatMoney(quote.booking_fee_cents)), el('hr'), line(t('book.review.total'), formatMoney(quote.total_cents), true), el('p', { class: 'text-3' }, t('book.review.feeExplain')));
+  else price.append(line(t('book.review.serviceprice'), formatMoney(quote.price_cents)), line(t('book.review.bookingfeePercent', { percent: quote.booking_fee_bps / 100 }), formatMoney(quote.booking_fee_cents)), el('hr'), line(t('book.review.total'), formatMoney(quote.total_cents), true), el('p', { class: 'text-3' }, t('book.review.feeExplain')));
   void svc;
   return el('div', { class: 'stack' }, summary, price,
     !flags.payments_enabled ? el('p', { class: 'text-2' }, `${t('book.review.paymentsSoon')} ${t('book.review.noCharge')}`) : null,
