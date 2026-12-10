@@ -53,9 +53,10 @@ export default [
     },
   },
   {
-    files: ['public/js/**/*.js'],
+    // E2E specs run in Node, but their page.evaluate() callbacks run in the browser (document, caches).
+    files: ['public/js/**/*.js', 'tests/e2e/**/*.{js,mjs}'],
     languageOptions: {
-      globals: globals.browser,
+      globals: { ...globals.browser, ...globals.node },
     },
   },
   {
