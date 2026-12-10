@@ -16,7 +16,7 @@ const ACTIONS = [
   { to: 'suspended', from: ['pending_review', 'approved', 'changes_requested'], labelKey: 'admin.cleaners.suspend', doneKey: 'admin.cleaners.suspended', note: true, danger: true },
 ];
 
-export async function render(panel, ctx) {
+export async function render(panel) {
   const param = new URLSearchParams(location.search).get('status');
   let status = param === 'all' ? '' : STATUSES.includes(param) ? param : 'pending_review';
   let rows = [];

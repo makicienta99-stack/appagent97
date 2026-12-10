@@ -5,7 +5,7 @@ import { el } from '../lib/dom.js';
 import { formatDate } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 
-export async function render(panel, ctx) {
+export async function render(panel) {
   let search = '';
   let rows = [];
   let total = 0;

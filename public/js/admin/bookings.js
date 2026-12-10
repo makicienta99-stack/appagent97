@@ -6,7 +6,7 @@ import { t } from '../lib/i18n.js';
 
 const STATUSES = ['requested', 'accepted', 'declined', 'canceled', 'expired', 'completed'];
 
-export async function render(panel, ctx) {
+export async function render(panel) {
   let status = new URLSearchParams(location.search).get('status');
   if (!STATUSES.includes(status)) status = '';
   let rows = [];

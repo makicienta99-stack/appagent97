@@ -4,7 +4,7 @@
 // super_admin is a different account for the Agent Console and is refused here too.
 import { initPage } from '../lib/app-shell.js';
 import { checkAccess } from '../lib/guard.js';
-import { $, el, errorState, focusHeading } from '../lib/dom.js';
+import { $, el, errorState } from '../lib/dom.js';
 import { t } from '../lib/i18n.js';
 
 await initPage({ titleKey: 'admin.title', nav: 'public' });
@@ -70,5 +70,4 @@ if (access.status === 'signin' || access.status === 'security') {
 
   window.addEventListener('popstate', () => show(current()));
   await show(current());
-  void focusHeading;
 }
