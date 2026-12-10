@@ -1,5 +1,5 @@
 // public/sw.js behaviour, run in a vm sandbox with a fake Cache Storage and a STUBBED fetch (docs/07 section 7, skill pwa).
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
 import { read } from '../helpers/paths.mjs';
 

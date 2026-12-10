@@ -4,7 +4,7 @@ import { test, expect, expectNoRawKeys } from './fixtures.mjs';
 import { stubSupabase, setLang } from '../helpers/stubs.mjs';
 import { en, es, EN } from '../helpers/i18n.mjs';
 import { readJson } from '../helpers/paths.mjs';
-import { ACCOUNTS, SEEDED_ZIP } from '../helpers/env.mjs';
+import { SEEDED_ZIP } from '../helpers/env.mjs';
 
 const CLEANER = { cleaner_id: '11111111-1111-4111-8111-111111111111', display_name: 'Maria Test', languages: ['en', 'es'],
   rating_avg: 4.8, rating_count: 12, background_check_status: 'pending', from_price_cents: 15000, total_count: 1 };
