@@ -198,6 +198,8 @@ Static headers don't apply to function responses (knowledge note: Netlify header
 
 ## 5. Supabase data model (MVP)
 
+> **Superseded for the first full build by [07-app-spec.md](07-app-spec.md) §4–5 ([D-019](decisions.md#d-019--cleanconnect-sf-scope-of-the-first-full-build-the-role-model-and-the-admin-dashboard)):** roles are `customer`/`cleaner`/`admin`/`super_admin` (default `customer`), `pro_profiles` becomes `cleaner_profiles`, and bookings are written only through RPCs. The patterns below (grants, trigger, `(select auth.uid())`) still apply.
+
 ```sql
 -- Everything lives in schema public; RLS is enabled on every table.
 -- D-016: 'user' = every self-registered account (customers). 'super_admin' is set only by the
