@@ -23,6 +23,8 @@ Read before working: `docs/README.md` (index), `docs/decisions.md` (binding deci
 - **D-016:** sign-in with **Supabase Auth** (email + password, Google). `profiles.role` (`user` by default, `super_admin` set only by the leader by hand). Every Function verifies the access token and reads the role on every request; the console requires `super_admin` + MFA. No secret key anywhere.
 - **D-017:** confirmed: TOTP code at every Approve (replaces D-011's password) and for the D-007 override; dedicated console-only `super_admin` account; Stripe webhook is the only token-less function. Email (SMTP) provider still to be chosen; public sign-up stays closed until then.
 - **D-018:** agents can never change the role-protecting pgTAP tests (`supabase/tests/profiles_rls.test.sql`). SQL mentioning roles, grants, policies or `profiles` is flagged and needs an explicit security verdict before Approve.
+- **D-019:** CleanConnect SF first build: roles customer/cleaner/admin/super_admin, admin dashboard on the customer site (aal2), payments and background checks stubbed (501) until a vendor is chosen.
+- **D-020:** one-time exception to D-013: the orchestrator applies this build's migrations and test accounts to the leader's development Supabase project for QA. Production stays manual.
 
 ## The team (`.claude/agents/`)
 | Agent | Role |

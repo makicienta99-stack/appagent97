@@ -37,7 +37,7 @@ test.describe('sign-in screen (no session)', () => {
     await expect(page.getByLabel(cen('console.signin.email'), { exact: true })).toBeVisible();
     await expect(page.getByLabel(cen('console.signin.password'), { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: cen('console.signin.google') })).toBeVisible();
-    await expect(page.getByText(cen('console.agents.title'))).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /^Chat with / })).toHaveCount(0); // no agent data before sign-in
   });
   test('[stubbed: Supabase] deep links to agents and proposals also require sign-in', async ({ page }) => {
     await quiet(page);

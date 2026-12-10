@@ -356,6 +356,19 @@ Decisions made by the project leader. Each entry records what we chose, the reas
 
 ---
 
+## D-020 — One-time exception to D-013 for QA on the leader's development Supabase project
+
+- **Date:** 2026-12-10. **Decided by:** the leader, when choosing "My Supabase project" as the QA backend for the CleanConnect SF build.
+- **Decision:** for this build only, the orchestrator may apply the migrations `supabase/migrations/20261210120000` → `20261210120400` (and enable `pg_cron`) to the leader's **development** Supabase project through the Supabase connector, and create test accounts there (customer, cleaner, admin, super_admin) so QA can test in a real browser.
+- **Limits:**
+  - Development project only. Production migrations stay manual and leader-only (D-013 unchanged).
+  - No test credentials, emails or passwords are written to any file in the repo (D-014). They live only in the session's scratch space and are deleted afterwards.
+  - Roles above `cleaner` are set by hand SQL in this session, exactly as the README tells the leader to do (D-016); never through a migration or seed.
+  - Agents (Rafael, Alma) still cannot apply migrations: their Supabase write tools stay disabled.
+- **Why:** the local Supabase stack can't run in the build container (image pulls blocked), and QA must test auth, booking and the console against a real backend.
+
+---
+
 ## Sources
 
 - Netlify credit-based plans — https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/
