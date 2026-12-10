@@ -64,7 +64,7 @@ function ensureShell() {
   if (!$('.sidenav')) $('.topbar').after(el('nav', { class: 'sidenav glass' }));
   if (!$('.tabbar')) shell.append(el('nav', { class: 'tabbar glass' }));
   if (!$('.toast-region')) document.body.append(el('div', { class: 'toast-region', 'aria-live': 'polite' }));
-  if (!$('.app-footer', main)) main.append(el('footer', { class: 'app-footer text-3 stack-s' }, el('p', { class: 'row' }, el('a', { href: '/how-it-works' }, t('nav.howItWorks')), el('a', { href: '/resources' }, t('nav.resources'))), el('p', null, t('footer.rights', { year: new Date().getFullYear() }))));
+  if (!$('.app-footer', main)) main.append(el('footer', { class: 'app-footer text-3 stack-s' }, el('p', { class: 'row' }, el('a', { class: 'btn btn--ghost btn--small', href: '/how-it-works' }, t('nav.howItWorks')), el('a', { class: 'btn btn--ghost btn--small', href: '/resources' }, t('nav.resources'))), el('p', null, t('footer.rights', { year: new Date().getFullYear() }))));
 }
 
 function renderChrome() {
@@ -72,7 +72,7 @@ function renderChrome() {
   if (actions) {
     const lang = getLang();
     const sw = el('div', { class: 'lang-switch', role: 'group', 'aria-label': t('app.language') },
-      ...['en', 'es'].map((l) => el('button', { type: 'button', lang: l, 'aria-pressed': String(lang === l), 'aria-label': t(`app.language.${l}`), onclick: () => changeLang(l) }, l.toUpperCase())));
+      ...['en', 'es'].map((l) => el('button', { type: 'button', lang: l, 'aria-pressed': String(lang === l), 'aria-label': `${l.toUpperCase()} \u2013 ${t(`app.language.${l}`)}`, onclick: () => changeLang(l) }, l.toUpperCase())));
     actions.replaceChildren(el('a', { class: 'btn btn--ghost btn--icon', href: '/how-it-works#faq', 'aria-label': t('app.help.label'), title: t('app.help') }, icon('help')), sw);
   }
   const brand = $('.topbar__brand'); if (brand) brand.textContent = t('app.name');

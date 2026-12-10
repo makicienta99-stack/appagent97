@@ -19,6 +19,10 @@ const next = new URLSearchParams(location.search).has('next') ? nextFromUrl('') 
 
 if (!flags.signup_open) {
   $('#closed').hidden = false;      // closed state: no name, password or role field exists on the page
+  // The closed title becomes the page h1 (no "Create your account" heading above it).
+  const h1 = $('#signup-title'); const closedTitle = $('#closed h2');
+  h1.dataset.i18n = 'auth.closed.title'; h1.textContent = closedTitle.textContent; closedTitle.remove();
+  document.title = `${h1.textContent} \u00b7 ${document.title.split(' \u00b7 ').pop()}`;
   form.remove();
   $('#google-slot').remove();
 } else {

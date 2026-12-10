@@ -36,8 +36,11 @@ export type RequireUserOptions = {
   /** true: Origin must equal new URL(context.site.url).origin, else 403. Set it on every POST/PUT/PATCH/DELETE. */
   stateChanging?: boolean;
   /** Test injection only. */
-  deps?: { url?: string; key?: string; fetch?: typeof fetch };
+  deps?: { url?: string; key?: string; fetch?: typeof fetch; timeoutMs?: number };
 };
+
+/** Total budget for token + session + role verification. Past it the caller gets 503, never a hang (Netlify's limit is far higher). */
+const DEADLINE_MS = 3000;
 
 const ROLES: readonly Role[] = ['customer', 'cleaner', 'admin', 'super_admin'];
 const DEFAULT_ROLES: readonly Role[] = ['customer', 'cleaner', 'admin'];
@@ -70,60 +73,81 @@ export async function requireUser(req: Request, context: Context, opts: RequireU
   if (opts.stateChanging) {
     let siteOrigin: string | null = null;
     try {
-      siteOrigin = new URL(String((context as { site?: { url?: string } } | undefined)?.site?.url ?? '')).origin;
+        siteOrigin = new URL(String((context as { site?: { url?: string } } | undefined)?.site?.url ?? '')).origin;
+      } catch {
+        siteOrigin = null;
+      }
+      const origin = req.headers.get('origin');
+      if (!siteOrigin || !origin || origin !== siteOrigin) return deny(forbidden(), 'origin');
+    }
+
+    // 1. Bearer token
+    const m = BEARER.exec(req.headers.get('authorization') ?? '');
+    if (!m) return deny(unauthorized(), 'no_bearer');
+    const jwt = m[1];
+
+    // Config (public values only)
+    const url = opts.deps?.url ?? envValue('SUPABASE_URL');
+    const key = opts.deps?.key ?? envValue('SUPABASE_PUBLISHABLE_KEY');
+    if (!url || !key) return deny(unavailable(), 'config');
+
+    const allowed = (opts.roles ?? [...DEFAULT_ROLES]).filter((r) => r !== 'super_admin');
+    const budget = opts.deps?.timeoutMs ?? DEADLINE_MS;
+    // One controller for every request this check makes: when the budget is spent, all in-flight calls are aborted.
+    const ctl = new AbortController();
+    const baseFetch: typeof fetch = opts.deps?.fetch ?? ((input, init) => fetch(input, init));
+    const timedFetch: typeof fetch = (input, init) =>
+      baseFetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, ctl.signal]) : ctl.signal });
+    const db = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      db: { retry: false }, // no 1s/2s/4s back-off on the profile read: fail fast, answer 503
+      global: { headers: { Authorization: `Bearer ${jwt}` }, fetch: timedFetch }, // the user's token, so RLS applies
+    });
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<AuthFail>((resolve) => {
+      timer = setTimeout(() => {
+        ctl.abort();
+        resolve(deny(unavailable(), 'timeout'));
+      }, budget);
+    });
+    try {
+      return await Promise.race([verify(), expired]);
+    } finally {
+      clearTimeout(timer);
+    }
+
+    async function verify(): Promise<AuthOk | AuthFail> {
+      try {
+      // 2. Signature + expiry, locally against the project's public JWKS (asymmetric signing keys).
+      const { data, error } = await db.auth.getClaims(jwt);
+      if (isOutage(error)) return deny(unavailable(), 'jwks');
+      const c = data?.claims;
+      if (error || !c?.sub) return deny(unauthorized(), 'bad_token');
+      if (c.aud !== 'authenticated' || c.role !== 'authenticated' || c.iss !== `${url.replace(/\/+$/, '')}/auth/v1`) {
+        return deny(unauthorized(), 'bad_claims', c.sub);
+      }
+
+      // 3. Session still valid (Auth server) alongside the role read (own token, RLS: only the caller's own row is visible).
+      const [userRes, profRes] = await Promise.all([
+        db.auth.getUser(jwt),
+        db.from('profiles').select('role').eq('id', c.sub).maybeSingle(),
+      ]);
+      if (isOutage(userRes.error)) return deny(unavailable(), 'auth_server', c.sub);
+      if (userRes.error || userRes.data?.user?.id !== c.sub) return deny(unauthorized(), 'session_gone', c.sub);
+      if (profRes.error) return deny(unavailable(), 'profile_read', c.sub);
+
+      // 4. Role: a missing profile row, an unknown role, super_admin or a role outside the list is 403.
+      const role = profRes.data?.role as Role | undefined;
+      if (!role || !ROLES.includes(role) || !allowed.includes(role)) return deny(forbidden(), 'role', c.sub);
+
+      // 5. Step-up
+      const aal: 'aal1' | 'aal2' = c.aal === 'aal2' ? 'aal2' : 'aal1';
+      if (opts.aal2 && aal !== 'aal2') return deny(fail(403, 'mfa_required'), 'aal', c.sub);
+
+      return { ok: true, userId: c.sub, sessionId: typeof c.session_id === 'string' ? c.session_id : undefined, role, aal, db };
     } catch {
-      siteOrigin = null;
+      return deny(unavailable(), 'exception');
     }
-    const origin = req.headers.get('origin');
-    if (!siteOrigin || !origin || origin !== siteOrigin) return deny(forbidden(), 'origin');
-  }
-
-  // 1. Bearer token
-  const m = BEARER.exec(req.headers.get('authorization') ?? '');
-  if (!m) return deny(unauthorized(), 'no_bearer');
-  const jwt = m[1];
-
-  // Config (public values only)
-  const url = opts.deps?.url ?? envValue('SUPABASE_URL');
-  const key = opts.deps?.key ?? envValue('SUPABASE_PUBLISHABLE_KEY');
-  if (!url || !key) return deny(unavailable(), 'config');
-
-  const allowed = (opts.roles ?? [...DEFAULT_ROLES]).filter((r) => r !== 'super_admin');
-  const fetchImpl = opts.deps?.fetch;
-  const db = createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    global: { headers: { Authorization: `Bearer ${jwt}` }, ...(fetchImpl ? { fetch: fetchImpl } : {}) }, // the user's token, so RLS applies
-  });
-
-  try {
-    // 2. Signature + expiry, locally against the project's public JWKS (asymmetric signing keys).
-    const { data, error } = await db.auth.getClaims(jwt);
-    if (isOutage(error)) return deny(unavailable(), 'jwks');
-    const c = data?.claims;
-    if (error || !c?.sub) return deny(unauthorized(), 'bad_token');
-    if (c.aud !== 'authenticated' || c.role !== 'authenticated' || c.iss !== `${url.replace(/\/+$/, '')}/auth/v1`) {
-      return deny(unauthorized(), 'bad_claims', c.sub);
-    }
-
-    // 3. Session still valid (Auth server) alongside the role read (own token, RLS: only the caller's own row is visible).
-    const [userRes, profRes] = await Promise.all([
-      db.auth.getUser(jwt),
-      db.from('profiles').select('role').eq('id', c.sub).maybeSingle(),
-    ]);
-    if (isOutage(userRes.error)) return deny(unavailable(), 'auth_server', c.sub);
-    if (userRes.error || userRes.data?.user?.id !== c.sub) return deny(unauthorized(), 'session_gone', c.sub);
-    if (profRes.error) return deny(unavailable(), 'profile_read', c.sub);
-
-    // 4. Role: a missing profile row, an unknown role, super_admin or a role outside the list is 403.
-    const role = profRes.data?.role as Role | undefined;
-    if (!role || !ROLES.includes(role) || !allowed.includes(role)) return deny(forbidden(), 'role', c.sub);
-
-    // 5. Step-up
-    const aal: 'aal1' | 'aal2' = c.aal === 'aal2' ? 'aal2' : 'aal1';
-    if (opts.aal2 && aal !== 'aal2') return deny(fail(403, 'mfa_required'), 'aal', c.sub);
-
-    return { ok: true, userId: c.sub, sessionId: typeof c.session_id === 'string' ? c.session_id : undefined, role, aal, db };
-  } catch {
-    return deny(unavailable(), 'exception');
   }
 }
