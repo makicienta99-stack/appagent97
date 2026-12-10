@@ -15,3 +15,10 @@ export const es = (key, params) => {
   return fill(ES[key], params);
 };
 export const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+// Console strings (English only).
+export const CEN = readJson('console/public/i18n/en.json');
+export const cen = (key, params) => {
+  if (!(key in CEN)) throw new Error(`test bug: unknown console key ${key}`);
+  return fill(CEN[key], params);
+};

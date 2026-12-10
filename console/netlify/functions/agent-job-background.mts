@@ -78,4 +78,4 @@ export default async (req: Request, context: Context) => {
   return json(200, { status: job.status });
 };
 
-export const config: Config = { path: '/api/agent-job', method: ['POST'] };
+export const config: Config = { path: '/api/agent-job', method: ['POST'], background: true };
