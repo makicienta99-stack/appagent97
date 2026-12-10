@@ -31,6 +31,8 @@ export async function stubSupabase(page, { flags = {}, rpc = {}, tables = {} } =
       let body = null; try { body = route.request().postDataJSON(); } catch { /* none */ }
       seen.rpcCalls.push({ name: rpcName, body });
       const v = rpc[rpcName];
+      // { __error: 'invalid_zip' } -> PostgREST-shaped error from `raise exception 'invalid_zip' using errcode = 'P0001'`
+      if (v && typeof v === 'object' && '__error' in v) return json(route, { code: 'P0001', message: v.__error, details: null, hint: null }, 400);
       return json(route, typeof v === 'function' ? v(body) : v ?? []);
     }
     const table = u.pathname.split('/').pop();

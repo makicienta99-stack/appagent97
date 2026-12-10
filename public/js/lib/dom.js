@@ -146,6 +146,32 @@ export function errorState({ titleKey = 'error.generic.title', bodyKey = 'error.
   return node;
 }
 
+// ---- small shared widgets (cleaner cards, profile, bookings) ----
+export function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+export function avatar(name, large = false) {
+  return el('span', { class: `avatar${large ? ' avatar--l' : ''}`, 'aria-hidden': 'true' }, initials(name));
+}
+/** Stars + value. avg is 0..5, rendered only when there is at least one review. */
+export function ratingEl(avg, count) {
+  const label = `${t('common.rating', { rating: Number(avg).toFixed(1) })}, ${t('common.reviewsCount', { count })}`;
+  const stars = el('span', { class: 'rating__stars' });
+  stars.style.setProperty('--pct', `${Math.max(0, Math.min(5, Number(avg))) / 5 * 100}%`);
+  return el('span', { class: 'rating', role: 'img', 'aria-label': label }, stars, el('span', { class: 'rating__value', 'aria-hidden': 'true' }, Number(avg).toFixed(1)), el('span', { 'aria-hidden': 'true' }, `(${count})`));
+}
+const BG = { completed: ['badge--success', '\u2713'], pending: ['badge--warning', '\u2026'], none: ['badge--neutral', '\u2013'] };
+/** Background-check badge: text always visible; only the vendor-fed value `completed` is ever shown as completed. */
+export function bgBadge(status) {
+  const [cls, glyph] = BG[status] || BG.none;
+  return el('span', { class: `badge ${cls}` }, el('span', { 'aria-hidden': 'true' }, glyph), t(`cleaner.badge.bg.${BG[status] ? status : 'none'}`));
+}
+const PILL = { requested: 'requested', accepted: 'accepted', declined: 'declined', canceled: 'cancelled', expired: 'cancelled', completed: 'completed' };
+export function statusPill(status) {
+  return el('span', { class: `pill pill--${PILL[status] || 'requested'}` }, t(`status.${status}`));
+}
+
 export function setBusy(button, busy) {
   if (busy) button.setAttribute('aria-busy', 'true'); else button.removeAttribute('aria-busy');
 }

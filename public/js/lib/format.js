@@ -46,3 +46,10 @@ export function todayISO(offsetDays = 0) {
 export function formatList(items) {
   try { return new Intl.ListFormat(loc(), { style: 'long', type: 'conjunction' }).format(items); } catch { return items.join(', '); }
 }
+
+/** Language names from Intl (no extra strings): ['en','es'] -> 'English and Spanish' / 'ingles y espanol'. */
+export function formatLanguages(codes) {
+  let dn = null;
+  try { dn = new Intl.DisplayNames([loc()], { type: 'language' }); } catch { /* old browser */ }
+  return formatList((codes || []).map((c) => { try { return dn ? dn.of(c) : c; } catch { return c; } }));
+}
