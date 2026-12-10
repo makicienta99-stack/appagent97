@@ -67,13 +67,11 @@ export function withContext(lines, context = 3) {
     if (l.type !== 'ctx') for (let k = Math.max(0, i - context); k <= Math.min(lines.length - 1, i + context); k++) keep[k] = true;
   });
   const out = [];
-  let hidden = 0;
+  let gap = [];
+  const flush = () => { if (gap.length) { out.push({ kind: 'gap', hidden: gap.length, lines: gap }); gap = []; } };
   lines.forEach((line, i) => {
-    if (keep[i]) {
-      if (hidden) { out.push({ kind: 'gap', hidden }); hidden = 0; }
-      out.push({ kind: 'line', line });
-    } else hidden++;
+    if (keep[i]) { flush(); out.push({ kind: 'line', line }); } else gap.push(line);
   });
-  if (hidden) out.push({ kind: 'gap', hidden });
+  flush();
   return out;
 }

@@ -10,7 +10,7 @@ import { t } from '../lib/i18n.js';
 import { setFieldError, clearAllErrors, showFormAlert, focusFirstInvalid, authErrorKind } from '../lib/auth-form.js';
 
 const ctx = await initPage({ titleKey: 'account.security.title', nav: 'admin', guard: { roles: ['admin'], accountType: false } });
-if (!ctx.redirecting) await main();
+if (ctx) await main(); // initPage resolves to null while a redirect is in progress
 
 async function main() {
   const next = nextFromUrl('/admin');
