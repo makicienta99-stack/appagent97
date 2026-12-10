@@ -6,7 +6,7 @@ description: "Review a CleanConnect diff for correctness, clarity, architecture 
 # Code review checklist
 
 - [ ] Fits D-001: static front end + Netlify Functions + Supabase only.
-- [ ] Touches only allowed paths (see the `ai-agent-safety` skill); no edits to `.claude/**`, `netlify/functions/**` or `netlify.toml` through the console flow.
+- [ ] Touches only allowed paths (see the `ai-agent-safety` skill); no edits to `.claude/**`, `console/**`, `netlify/**`, `netlify.toml` or generated files (`public/dist/**`, `public/js/config.js`, `public/sw-manifest.js`) through the console flow.
 - [ ] No secrets, tokens or keys in code, logs or client bundles.
 - [ ] Every new table has RLS enabled and policies; prices and fees are computed server-side.
 - [ ] Errors are handled; Functions return generic error messages.
