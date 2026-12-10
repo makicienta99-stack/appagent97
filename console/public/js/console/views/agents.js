@@ -1,6 +1,6 @@
 // Agents list and agent detail + chat (ux-flows §10, docs/04 §3). Agent text is untrusted: textContent only.
 import { el, clear, announce, focusFirst } from '../dom.js';
-import { t, tp } from '../i18n.js';
+import { t } from '../i18n.js';
 import { api, streamChat } from '../api.js';
 import { keyFor } from '../errors.js';
 import { markActive } from '../idle.js';
@@ -114,7 +114,7 @@ function buildChat(a, who, navigate) {
   const longTask = el('input', { type: 'checkbox', id: 'cc-chat-job' });
   const form = el('form', { class: 'chat-form', novalidate: true },
     el('div', { class: 'field' }, el('label', { class: 'field__label', for: 'cc-chat-input', text: t('console.chat.input') }), hint, textarea, err,
-      el('label', { class: 'row' }, longTask, tp('console.chat.job.toggle'))),
+      el('label', { class: 'row' }, longTask, t('console.chat.job.toggle'))),
     el('div', { class: 'stack' }, send, stop));
 
   const setError = (msg) => { err.textContent = msg ?? ''; err.parentElement.classList.toggle('field--error', !!msg); };
@@ -166,11 +166,11 @@ function buildChat(a, who, navigate) {
       textarea.value = userText;
       if (status === 'stopped') announce(t('console.chat.stopped'));
     }
-    if (status === 'time_limit') note(tp('console.chat.warn.time'));
-    if (status === 'cut_off') note(tp('console.chat.warn.cutoff'));
+    if (status === 'time_limit') note(t('console.chat.warn.time'));
+    if (status === 'cut_off') note(t('console.chat.warn.cutoff'));
     if (errorCode) {
       const key = keyFor(errorCode, 'chat', 'console.chat.error.generic');
-      note(tp(key, { name: who }), true);
+      note(t(key, { name: who }), true);
     }
     return ok;
   };
@@ -187,8 +187,8 @@ function buildChat(a, who, navigate) {
       markActive();
       if (event === 'text' && typeof data?.delta === 'string') { reply += data.delta; body.textContent = reply; }
       else if (event === 'proposal' && data?.id) { proposals.push(data); proposalCard(data); }
-      else if (event === 'proposal_rejected') note(tp('console.chat.proposal.rejected'), true);
-      else if (event === 'review' && data?.verdict) note(tp('console.chat.review.recorded', { verdict: data.verdict }));
+      else if (event === 'proposal_rejected') note(t('console.chat.proposal.rejected'), true);
+      else if (event === 'review' && data?.verdict) note(t('console.chat.review.recorded', { verdict: data.verdict }));
       else if (event === 'error') errorCode = data?.code ?? 'generic';
       else if (event === 'done') status = data?.status ?? null;
     }, controller.signal);
@@ -221,7 +221,7 @@ function buildChat(a, who, navigate) {
             const status = j.result?.status ?? null;
             const errorCode = j.status === 'failed' ? (j.error === 'sign_in_again' ? 'sign_in_required' : 'job_failed') : null;
             if (!j.partialText) node.remove();
-            if (errorCode === 'job_failed') note(tp('console.chat.job.failed'), true);
+            if (errorCode === 'job_failed') note(t('console.chat.job.failed'), true);
             resolve(finish({ userText, replyText: j.partialText ?? '', proposals, status, errorCode: errorCode === 'job_failed' ? null : errorCode }));
             return;
           }
@@ -246,7 +246,7 @@ function buildChat(a, who, navigate) {
     const r = await api('/api/agent-job-start', { method: 'POST', body: { agent: a.name, messages } });
     if (!r.ok || !r.data?.jobId) return finish({ userText, replyText: '', proposals: [], status: null, errorCode: r.error });
     try { sessionStorage.setItem(jobKey(a.name), JSON.stringify({ id: r.data.jobId, userText })); } catch { /* ignore */ }
-    note(tp('console.chat.job.running', { name: who }));
+    note(t('console.chat.job.running', { name: who }));
     return pollJob(r.data.jobId, userText);
   }
 

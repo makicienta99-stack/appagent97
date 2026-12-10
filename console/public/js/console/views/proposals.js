@@ -2,7 +2,7 @@
 // TOTP (D-017) and reject dialog. Approve is only enabled when security + QA PASS (and the role-SQL verdict, D-018),
 // but the server re-checks all of it: this file is UX, never the control.
 import { el, clear, announce, focusFirst } from '../dom.js';
-import { t, tp } from '../i18n.js';
+import { t } from '../i18n.js';
 import { api } from '../api.js';
 import { keyFor } from '../errors.js';
 import { diffLines, countChanges, withContext } from '../diff.js';
@@ -34,7 +34,7 @@ function gateBadge(labelKey, state) {
 /** Why Approve is disabled for this proposal (null when it may be approved). */
 export function blockReason(p) {
   if (p.status !== 'pending') return t(`console.proposals.status.${p.status === 'committed' ? 'committed' : 'rejected'}`);
-  if (p.expired) return tp('console.approve.error.expired');
+  if (p.expired) return t('console.approve.error.expired');
   if (!p.gate?.ready) return p.gate?.roleSqlNeeded && !p.gate?.roleSqlOk && p.gate.security === 'pass' ? t('console.proposals.flag.sql') : t('console.approve.disabled');
   return null;
 }
@@ -42,7 +42,7 @@ export function blockReason(p) {
 function flagNotes(p) {
   const out = [];
   if (p.flags?.sql?.length || p.flags?.sqlDeleted?.length) out.push(el('p', { class: 'proposal__flag', text: t('console.proposals.flag.sql') }));
-  if (p.flags?.externalOrigins?.length) out.push(el('p', { class: 'proposal__flag', text: tp('console.proposals.flag.origins', { origins: p.flags.externalOrigins.join(', ') }) }));
+  if (p.flags?.externalOrigins?.length) out.push(el('p', { class: 'proposal__flag', text: t('console.proposals.flag.origins', { origins: p.flags.externalOrigins.join(', ') }) }));
   return out;
 }
 
@@ -82,10 +82,10 @@ export async function renderProposals(main, { navigate }) {
       let why = null;
       if (!chosen.length) why = t('console.approve.disabled');
       else if (blocked) why = blocked;
-      else if (files > 20) why = tp('console.approve.error.toomany');
+      else if (files > 20) why = t('console.approve.error.toomany');
       else {
         const paths = chosen.flatMap((p) => p.files.map((f) => f.path.toLowerCase()));
-        if (new Set(paths).size !== paths.length) why = tp('console.approve.error.samefile');
+        if (new Set(paths).size !== paths.length) why = t('console.approve.error.samefile');
       }
       approve.textContent = chosen.length > 1 ? t('console.approve.cta.many', { count: chosen.length }) : t('console.approve.cta');
       approve.setAttribute('aria-disabled', why ? 'true' : 'false');
@@ -143,18 +143,18 @@ function renderDiff(file, oldText, exists) {
 export async function renderProposal(main, id, { navigate }) {
   clear(main);
   const back = el('a', { class: 'btn btn--ghost', href: '/proposals', 'data-route': '', text: t('console.nav.back') });
-  const h = el('h1', { text: tp('console.proposals.id', { id }) });
+  const h = el('h1', { text: t('console.proposals.id', { id }) });
   main.append(back, h);
   focusFirst(h);
   const r = await api(`/api/proposals?id=${encodeURIComponent(id)}`);
   if (!r.ok) {
-    main.append(el('p', { class: 'banner banner--error', role: 'alert', text: r.status === 404 ? t('console.proposals.error') : tp(keyFor(r.error)) }));
+    main.append(el('p', { class: 'banner banner--error', role: 'alert', text: r.status === 404 ? t('console.proposals.error') : t(keyFor(r.error)) }));
     return;
   }
   const { proposal: p, deploys } = r.data;
   h.textContent = p.summary.split('\n')[0].slice(0, 140);
   main.append(
-    el('p', { class: 'proposal__meta', text: `${tp('console.proposals.id', { id: p.id })} · ${t('console.proposals.from', { name: p.agent })} · ${t('console.proposals.files', { count: p.files.length })}` }),
+    el('p', { class: 'proposal__meta', text: `${t('console.proposals.id', { id: p.id })} · ${t('console.proposals.from', { name: p.agent })} · ${t('console.proposals.files', { count: p.files.length })}` }),
     el('p', { class: 'msg', text: p.summary }),
     el('div', { class: 'proposal__verdicts' }, gateBadge('console.proposals.gate.security', p.gate?.security), gateBadge('console.proposals.gate.qa', p.gate?.qa)),
     ...flagNotes(p));
@@ -163,7 +163,7 @@ export async function renderProposal(main, id, { navigate }) {
   }
   const notes = [['console.proposals.gate.security', p.reviews?.security], ['console.proposals.gate.qa', p.reviews?.qa]].filter(([, rv]) => rv?.notes);
   if (notes.length) {
-    main.append(el('details', {}, el('summary', { text: tp('console.proposals.gate.notes') }),
+    main.append(el('details', {}, el('summary', { text: t('console.proposals.gate.notes') }),
       ...notes.map(([k, rv]) => el('div', { class: 'card' }, el('h3', { text: `${t(k)}: ${rv.verdict}` }), el('p', { class: 'msg', text: rv.notes })))));
   }
   main.append(el('h2', { text: t('console.diff.title') }));
@@ -173,7 +173,7 @@ export async function renderProposal(main, id, { navigate }) {
   let removed = 0;
   for (const f of p.files) {
     const cur = f.action === 'create' ? { ok: true, data: { exists: false, content: '' } } : await api(`/api/file?path=${encodeURIComponent(f.path)}`);
-    if (!cur.ok) { diffs.append(el('p', { class: 'banner banner--error', role: 'alert', text: `${f.path}: ${tp(keyFor(cur.error))}` })); continue; }
+    if (!cur.ok) { diffs.append(el('p', { class: 'banner banner--error', role: 'alert', text: `${f.path}: ${t(keyFor(cur.error))}` })); continue; }
     const d = renderDiff(f, cur.data.content ?? '', !!cur.data.exists);
     added += d.counts.added;
     removed += d.counts.removed;
@@ -262,7 +262,7 @@ export function openApprove(chosen, deploys, onDone, navigate) {
     confirm.textContent = t('console.approve.confirm.cta');
     if (!r.ok) {
       const key = r.error === 'offline' ? 'console.approve.error.offline' : keyFor(r.error, 'approve', 'console.approve.error.generic');
-      showErr(tp(key, { minutes: r.data?.minutes ?? 15 }));
+      showErr(t(key, { minutes: r.data?.minutes ?? 15 }));
       (r.error === 'override_phrase_mismatch' ? phrase : code).focus();
       return;
     }
@@ -297,7 +297,7 @@ export function openReject(p, onDone) {
     go.disabled = true;
     const r = await api('/api/proposal-reject', { method: 'POST', body: { proposalId: p.id } });
     go.disabled = false;
-    if (!r.ok) { err.textContent = tp(keyFor(r.error)); err.hidden = false; return; }
+    if (!r.ok) { err.textContent = t(keyFor(r.error)); err.hidden = false; return; }
     dlg.close();
     announce(t('console.proposals.status.rejected'));
     onDone();

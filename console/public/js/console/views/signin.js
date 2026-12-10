@@ -113,8 +113,8 @@ export async function renderEnroll(main, { onVerified, onSignedOut }) {
       el('button', { type: 'button', class: 'btn', text: t('console.nav.signout'), onclick: async () => { await signOut(); onSignedOut(); } }));
     return;
   }
-  // The QR is an SVG data URL from Supabase Auth; it needs `img-src data:` in the console CSP. The key below
-  // is always shown so enrolment still works if the image is blocked.
+  // The QR is an SVG data URL from Supabase Auth (the console CSP allows `img-src 'self' data:`). The key below
+  // stays available as a fallback for people who cannot scan.
   const img = el('img', { src: r.qr, alt: t('console.mfa.enroll.qr.alt'), width: '200', height: '200' });
   img.addEventListener('error', () => { img.hidden = true; });
   const secret = el('code', { text: r.secret });
