@@ -79,7 +79,8 @@ export function createWorld() {
     if (bodyText === null && typeof input === 'object' && input.body) bodyText = await input.text();
     const call = { host: url.host, method, path: url.pathname + url.search, auth: headers.get('authorization'), apikey: headers.get('apikey'), body: bodyText };
     w.calls.push(call);
-    if (JSON.stringify(call).includes(['sb', 'secret'].join('_'))) throw new Error('secret key must never be sent');
+    // Credentials sent anywhere must never be a Supabase secret key (prompts may MENTION the prefix; headers may not).
+    if (`${call.auth} ${call.apikey}`.includes(['sb', 'secret'].join('_'))) throw new Error('secret key must never be sent');
 
     // ---- Supabase ----
     if (url.origin === SUPA_URL || url.host.endsWith('.supabase.co')) {

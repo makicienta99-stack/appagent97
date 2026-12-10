@@ -1,4 +1,4 @@
-// Line diff for the review screen (pure functions, no DOM; unit-tested in tests/diff.test.mjs).
+// Line diff for the review screen (pure functions, no DOM; unit-tested in console/tests/client.test.mjs).
 // Trims the common prefix and suffix, then runs an LCS on the middle. If the middle is too large for an LCS
 // within a phone's memory, the middle is shown as a whole replacement (still exact, just less granular).
 
@@ -6,7 +6,7 @@ const MAX_CELLS = 4_000_000;
 
 export function splitLines(text) {
   if (text === '' || text === undefined || text === null) return [];
-  const lines = String(text).split('\n');
+  const lines = String(text).split(/\r?\n/);
   if (lines[lines.length - 1] === '') lines.pop(); // trailing newline is not an extra empty line
   return lines;
 }
@@ -42,8 +42,9 @@ export function diffLines(oldText, newText) {
     let j = 0;
     while (i < n || j < m) {
       if (i < n && j < m && midA[i] === midB[j]) { out.push({ type: 'ctx', oldNo: start + i + 1, newNo: start + j + 1, text: midA[i] }); i++; j++; }
-      else if (j < m && (i >= n || L[i * w + j + 1] >= L[(i + 1) * w + j])) { out.push({ type: 'add', oldNo: null, newNo: start + j + 1, text: midB[j] }); j++; }
-      else { out.push({ type: 'del', oldNo: start + i + 1, newNo: null, text: midA[i] }); i++; }
+      // Removed lines before added ones (the usual reading order for a replacement).
+      else if (i < n && (j >= m || L[(i + 1) * w + j] >= L[i * w + j + 1])) { out.push({ type: 'del', oldNo: start + i + 1, newNo: null, text: midA[i] }); i++; }
+      else { out.push({ type: 'add', oldNo: null, newNo: start + j + 1, text: midB[j] }); j++; }
     }
   }
   for (let k = 0; k < a.length - endA; k++) out.push({ type: 'ctx', oldNo: endA + k + 1, newNo: endB + k + 1, text: a[endA + k] });

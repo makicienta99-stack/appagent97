@@ -2,7 +2,7 @@
 // knowledge/supabase-auth-engineer/examples/02-require-super-admin.mjs; the decision logic is unchanged.
 // Additions for the console: it also returns the caller's verified MFA factors (for the TOTP step-up at Approve),
 // audits denials, checks Origin on state-changing calls, and fails closed (503) when the env is not configured.
-// Only SUPABASE_URL and the publishable key are used. No secret/service_role key exists anywhere (D-016).
+// Only SUPABASE_URL and the publishable key are used. No secret (elevated) Supabase key exists anywhere (D-016).
 import { createClient } from '@supabase/supabase-js';
 import type { Context } from '@netlify/functions';
 import { env } from './env.mts';

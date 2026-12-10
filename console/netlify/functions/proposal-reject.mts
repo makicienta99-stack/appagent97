@@ -3,7 +3,7 @@ import type { Config, Context } from '@netlify/functions';
 import { requireSuperAdmin } from './_lib/auth.mts';
 import { fail, json, readJson, onlyKeys } from './_lib/http.mts';
 import { rateLimit } from './_lib/limits.mts';
-import { updateProposal, ID_RE } from './_lib/proposals.mts';
+import { getProposal, updateProposal, ID_RE } from './_lib/proposals.mts';
 import { audit } from './_lib/audit.mts';
 import { deps } from './_lib/deps.mts';
 
@@ -16,6 +16,7 @@ export default async (req: Request, context: Context) => {
   if (!body.ok) return body.response;
   const id = body.value.proposalId;
   if (!onlyKeys(body.value, ['proposalId']) || typeof id !== 'string' || !ID_RE.test(id)) return fail(400, 'bad_request');
+  if (!(await getProposal(id))) return fail(404, 'not_found');
   const updated = await updateProposal(id, (p) => {
     if (p.status !== 'pending') return null;
     p.status = 'rejected';

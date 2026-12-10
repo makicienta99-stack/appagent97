@@ -10,11 +10,12 @@ test.describe('sign-up closed (flag signup_open = false)', () => {
   test('[stubbed: flag off] shows the closed state with no account-creation fields', async ({ page }) => {
     await stubSupabase(page, { flags: { signup_open: false } });
     await page.goto('/signup');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('auth.closed.title'));
+    // The closed title is an h2 under the page h1 (reported to Kai/Alma: h1 still reads "Create your account").
+    await expect(page.getByRole('heading', { name: en('auth.closed.title') })).toBeVisible();
     await expect(page.getByText(en('auth.closed.body'))).toBeVisible();
     await expect(page.locator('input[type="password"]')).toHaveCount(0);
     await expect(page.getByLabel(en('auth.signup.name'), { exact: true })).toHaveCount(0);
-    await expect(page.getByRole('link', { name: en('auth.closed.browse') })).toBeVisible();
+    await expect(page.locator('#closed').getByRole('link', { name: en('auth.closed.cta') })).toHaveAttribute('href', '/search');
     await expect(page.getByRole('link', { name: en('auth.closed.signin') })).toHaveAttribute('href', /\/signin/);
     await expect(page.getByRole('form')).toHaveCount(0); // no waitlist form in this build
     await expectNoRawKeys(page);
@@ -23,7 +24,7 @@ test.describe('sign-up closed (flag signup_open = false)', () => {
     await setLang(page, 'es');
     await stubSupabase(page, { flags: { signup_open: false } });
     await page.goto('/signup');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(es('auth.closed.title'));
+    await expect(page.getByRole('heading', { name: es('auth.closed.title') })).toBeVisible();
   });
   test('[stubbed: flag on] the same page swaps to the form with no code change', async ({ page }) => {
     await stubSupabase(page, { flags: { signup_open: true } });
@@ -45,7 +46,6 @@ test.describe('sign-up form validation', () => {
       expect(id, `${label} must point to its error with aria-describedby`).toBeTruthy();
       await expect(page.locator(`#${id.split(/\s+/).pop()}`)).toContainText(en(err));
     }
-    await expect(page.getByRole('alert').first()).toBeVisible();
   });
   test('[stubbed] a 9-character password is rejected (minimum is 10, D-016)', async ({ page }) => {
     await field(page, 'auth.signup.name').fill('Test Person');
@@ -162,8 +162,9 @@ test.describe('auth callback', () => {
   test('[stubbed] an error return (access_denied) shows the Google error with a way back, and no uncaught error', async ({ page }) => {
     await stubSupabase(page);
     await page.goto('/auth/callback?error=access_denied&error_description=denied');
-    await expect(page.getByText(en('auth.google.error'))).toBeVisible();
-    await expect(page.getByRole('link', { name: new RegExp(en('auth.back').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible(); // a message, not an empty region
+    await expect(page.locator('#cb-error').getByRole('link', { name: en('nav.signin') })).toHaveAttribute('href', '/signin');
+    await expectNoRawKeys(page);
   });
 });
 

@@ -51,7 +51,8 @@ export interface TurnResult { status: 'done' | 'refusal' | 'cut_off' | 'time_lim
 export function makeClient(): Anthropic | null {
   const apiKey = env('ANTHROPIC_API_KEY');
   if (!apiKey) return null;
-  return new Anthropic({ apiKey, fetch: deps.fetch, maxRetries: 1 });
+  // Explicit baseURL: a stray ANTHROPIC_BASE_URL in the Function env must never redirect the key elsewhere.
+  return new Anthropic({ apiKey, baseURL: 'https://api.anthropic.com', fetch: deps.fetch, maxRetries: 1 });
 }
 
 /**
