@@ -212,7 +212,6 @@ create table public.bookings (
   total_cents          integer not null,
   cleaner_payout_cents integer not null,
   payment_status       public.payment_status not null default 'not_collected',
-  customer_notes       text check (char_length(customer_notes) <= 1000),
   cancel_reason        text check (char_length(cancel_reason) <= 500),
   created_at           timestamptz not null default now(),
   updated_at           timestamptz not null default now(),
@@ -231,7 +230,7 @@ create unique index bookings_one_per_window on public.bookings (cleaner_id, serv
 create trigger bookings_touch before update on public.bookings
   for each row execute function private.mkt_touch_updated_at();
 
--- The address snapshot is a separate table so the cleaner's policy can hide it before accept.
+-- The address snapshot (and the customer's free-text notes) is a separate table so the cleaner's policy can hide it before accept.
 create table public.booking_addresses (
   booking_id    uuid primary key references public.bookings (id) on delete cascade,
   address_line  text not null check (char_length(address_line) between 3 and 200),
@@ -240,7 +239,8 @@ create table public.booking_addresses (
   zip           text not null references public.zip_codes (zip),
   access_notes  text check (char_length(access_notes) <= 500),
   contact_name  text not null check (char_length(contact_name) between 2 and 80),
-  contact_phone text not null check (char_length(contact_phone) between 7 and 32)
+  contact_phone text not null check (char_length(contact_phone) between 7 and 32),
+  customer_notes text check (char_length(customer_notes) <= 1000)   -- hidden from the cleaner until accept, like the address
 );
 create index booking_addresses_zip_idx on public.booking_addresses (zip);
 

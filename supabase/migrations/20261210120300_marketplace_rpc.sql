@@ -278,17 +278,17 @@ begin
   begin
     insert into public.bookings (customer_id, cleaner_id, service_id, home_size, zip, service_date, time_window,
                                  starts_at, ends_at, reply_by, price_cents, booking_fee_bps, booking_fee_cents,
-                                 commission_bps, commission_cents, total_cents, cleaner_payout_cents, customer_notes)
+                                 commission_bps, commission_cents, total_cents, cleaner_payout_cents)
     values (v_uid, p_cleaner_id, p_service_id, p_home_size, v_zip, p_service_date, p_time_window,
             v_start, v_end, v_reply, v_price, v_fees.booking_fee_bps, v_fees.booking_fee_cents,
-            v_fees.commission_bps, v_fees.commission_cents, v_fees.total_cents, v_fees.cleaner_payout_cents, v_notes)
+            v_fees.commission_bps, v_fees.commission_cents, v_fees.total_cents, v_fees.cleaner_payout_cents)
     returning id into v_id;
   exception when unique_violation then
     raise exception 'slot_unavailable' using errcode = 'P0001';
   end;
 
-  insert into public.booking_addresses (booking_id, address_line, unit, city, zip, access_notes, contact_name, contact_phone)
-  values (v_id, v_line, v_unit, v_city, v_zip, v_access, v_contact, v_phone);
+  insert into public.booking_addresses (booking_id, address_line, unit, city, zip, access_notes, contact_name, contact_phone, customer_notes)
+  values (v_id, v_line, v_unit, v_city, v_zip, v_access, v_contact, v_phone, v_notes);
 
   if p_save_address and p_property_id is null
      and (select count(*) from public.properties pr where pr.owner_id = v_uid) < 10 then
