@@ -1,5 +1,5 @@
 import { initPage } from '../lib/app-shell.js';
-import { $, el, clear, announce, skeletons, emptyState, errorState, avatar, ratingEl, bgBadge, openSheet } from '../lib/dom.js';
+import { $, el, clear, skeletons, emptyState, errorState, avatar, ratingEl, bgBadge, openSheet } from '../lib/dom.js';
 import { t, onLangChange } from '../lib/i18n.js';
 import { rpc } from '../lib/api.js';
 import { formatMoney, formatLanguages } from '../lib/format.js';
@@ -105,14 +105,12 @@ $('#filters-btn').addEventListener('click', () => {
   };
   content.addEventListener('change', preview);
   sheet.result.then((v) => {
-    if (v === 'clear') Object.assign(state, { service: '', lang: '', bg: false, sort: 'rating' });
-    else if (v === 'apply' || v === t('search.filters.apply', { count: 0 })) Object.assign(state, read());
-    else if (applyBtn.textContent !== t('common.done')) Object.assign(state, read());
     if (v === 'cancel') return;
+    if (v === 'clear') Object.assign(state, { service: '', lang: '', bg: false, sort: 'rating' });
+    else Object.assign(state, read());
     syncUrl(); run();
   });
 });
 
 onLangChange(() => { if (state.zip && lastTotal != null) run(); });
 if (state.zip) { if (!/^\d{5}$/.test(state.zip)) { zipError(t('search.error.zip')); } else run(); }
-else announce(t('search.error.zip'), 'polite');

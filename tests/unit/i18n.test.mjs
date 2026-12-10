@@ -35,6 +35,15 @@ describe('i18n key parity (public/i18n)', () => {
   });
 });
 
+describe('new key families are present and in parity (cleaner.*, account.security.*, admin.*, auth.*)', () => {
+  it.each(['cleaner.', 'account.security.', 'admin.', 'auth.', 'book.', 'bookings.', 'review.'])('%s keys exist in both languages with equal key sets', (prefix) => {
+    const e = enKeys.filter((k) => k.startsWith(prefix)).sort();
+    const o = esKeys.filter((k) => k.startsWith(prefix)).sort();
+    expect(e.length, `no ${prefix} keys in EN`).toBeGreaterThan(0);
+    expect(o).toEqual(e);
+  });
+});
+
 describe('copy matches the build spec', () => {
   // docs/07 section 3: sign-up minimum password is 10 (D-016 item 8); ux-flows still says 8.
   it.each(['auth.signup.password.hint', 'auth.signup.error.password', 'auth.reset.new.error.password'])(
