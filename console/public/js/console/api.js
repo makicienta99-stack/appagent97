@@ -1,6 +1,9 @@
 // Calls to the console Functions. Every call carries `Authorization: Bearer <access token>` (no cookies, D-016).
 // The server answers with stable error codes only; the UI maps them to Wren's strings.
 import { getAccessToken } from './auth.js';
+import { readSse } from './sse.js';
+
+export { readSse };
 
 let onAuthLost = () => {};
 /** Called with 'signed_out' (401) or 'mfa_required' (403) so the app can route back to sign-in / MFA. */
@@ -28,31 +31,6 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   if (res.status === 401) onAuthLost('signed_out');
   if (res.status === 403 && data?.error === 'mfa_required') onAuthLost('mfa_required');
   return { ok: res.ok, status: res.status, data, error: res.ok ? null : (data?.error ?? 'generic') };
-}
-
-/** Parse an SSE byte stream from fetch into (event, data) calls. Exported for tests. */
-export async function readSse(body, onEvent) {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buf = '';
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    let idx;
-    while ((idx = buf.indexOf('\n\n')) >= 0) {
-      const frame = buf.slice(0, idx);
-      buf = buf.slice(idx + 2);
-      let event = 'message';
-      const data = [];
-      for (const line of frame.split('\n')) {
-        if (line.startsWith('event:')) event = line.slice(6).trim();
-        else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
-      }
-      if (!data.length) continue;
-      try { onEvent(event, JSON.parse(data.join('\n'))); } catch { /* ignore a malformed frame */ }
-    }
-  }
 }
 
 /** POST /api/agent-chat and stream events. Resolves with { ok, status, error } when the stream ends. */

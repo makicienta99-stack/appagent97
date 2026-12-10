@@ -682,5 +682,13 @@
   "resources.links.mdn.desc": "Aprenda cómo funcionan las apps web instalables.",
   "admin.filter.all": "Todos los estados",
   "admin.loadMore": "Mostrar más",
-  "admin.users.searchName": "Buscar por nombre"
+  "admin.users.searchName": "Buscar por nombre",
+  "admin.overview.bookingsTotal": "Reservas en total",
+  "admin.cleaners.empty": "No hay perfiles de limpiadores para mostrar.",
+  "admin.cleaners.submitted": "Enviado el {date}",
+  "admin.cleaners.details": "Detalles del perfil",
+  "admin.cleaners.note": "Nota para el limpiador",
+  "admin.cleaners.note.required": "Escriba una nota breve para que el limpiador sepa qué hacer a continuación.",
+  "admin.cleaners.suspend": "Suspender",
+  "admin.cleaners.suspended": "Perfil suspendido."
 }

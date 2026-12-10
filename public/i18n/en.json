@@ -682,5 +682,13 @@
   "resources.links.mdn.desc": "Learn how installable web apps work.",
   "admin.filter.all": "All statuses",
   "admin.loadMore": "Show more",
-  "admin.users.searchName": "Search by name"
+  "admin.users.searchName": "Search by name",
+  "admin.overview.bookingsTotal": "Total bookings",
+  "admin.cleaners.empty": "No cleaner profiles to show.",
+  "admin.cleaners.submitted": "Submitted {date}",
+  "admin.cleaners.details": "Profile details",
+  "admin.cleaners.note": "Note to the cleaner",
+  "admin.cleaners.note.required": "Write a short note so the cleaner knows what to do next.",
+  "admin.cleaners.suspend": "Suspend",
+  "admin.cleaners.suspended": "Profile suspended."
 }
