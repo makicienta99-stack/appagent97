@@ -110,10 +110,8 @@ async function boot() {
   window.addEventListener('online', net);
   window.addEventListener('offline', net);
   net();
-  // Skip link: visually hidden until focused (needs a .skip-link style from Sable; until then toggle the class).
+  // Skip link: .skip-link CSS shows it on focus; no class toggling needed.
   const skip = $('#cc-skip');
-  skip.addEventListener('focus', () => skip.classList.remove('visually-hidden'));
-  skip.addEventListener('blur', () => skip.classList.add('visually-hidden'));
   skip.addEventListener('click', (e) => { e.preventDefault(); main.setAttribute('tabindex', '-1'); main.focus(); });
   await gate();
 }
