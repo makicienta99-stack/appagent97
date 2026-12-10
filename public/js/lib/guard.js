@@ -8,10 +8,12 @@ import { toast, errorState } from './dom.js';
 const FLASH_KEY = 'cc.flash';
 const DEFAULT_AFTER_SIGNIN = '/dashboard';
 
+const hasControlChar = (str) => [...str].some((ch) => { const c = ch.charCodeAt(0); return c < 32 || c === 127; });
+
 /** Only same-site paths survive: "/x?y=1". Anything else (absolute URL, "//host", backslashes, control characters) becomes the fallback. */
 export function safeNext(raw, fallback = DEFAULT_AFTER_SIGNIN) {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 500) return fallback;
-  if (!raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\') || /[\u0000-\u001f\u007f]/.test(raw)) return fallback;
+  if (!raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\') || hasControlChar(raw)) return fallback;
   try {
     const u = new URL(raw, location.origin);
     if (u.origin !== location.origin) return fallback;
