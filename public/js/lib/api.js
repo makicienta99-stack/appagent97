@@ -23,6 +23,8 @@ export const ERROR_KEYS = {
   network: 'error.generic.body',
   service_unavailable: 'book.review.quoteError',   // quote_booking: every failure
   invalid_price: 'error.generic.body',
+  invalid_input: 'error.generic.body',
+  not_found: 'error.generic.body',
   payload_too_large: 'error.generic.body',        // 413
   method_not_allowed: 'error.generic.body',       // 405
 };
@@ -41,7 +43,8 @@ export function mapError(err, context) {
   if (/^[a-z][a-z0-9_]*$/.test(msg)) code = msg;                                  // raise exception '<code>'
   else if (/failed to fetch|networkerror|network request|load failed|fetch/i.test(msg) || err.status === 0) code = 'network';
   else if (err.code === 'PGRST301' || err.status === 401 || /jwt/i.test(msg)) code = 'sign_in_required';
-  else if (err.code === '42501' || err.status === 403) code = 'not_allowed';
+  else if (err.code === '42501') code = 'sign_in_required';   // anon calling a signed-in-only RPC
+  else if (err.status === 403) code = 'not_allowed';
   else if (err.code === 'PGRST116') code = 'not_found';
   else if (err.status === 429) code = 'rate_limited';
   return { code, key: errorKey(code, context) };

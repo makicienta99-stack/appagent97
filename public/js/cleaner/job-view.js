@@ -15,8 +15,8 @@ export function jobIdFromLocation() {
   return last && last !== 'job' && last !== 'job.html' && last !== 'jobs' ? last : null;
 }
 
-const kv = (labelKey, value, strong = false) =>
-  node('div', 'row row--between', node('span', 'text-2', t(labelKey)), strong ? node('strong', '', value) : node('span', '', value));
+const kv = (labelKey, value, strong = false, params) =>
+  node('div', 'row row--between', node('span', 'text-2', t(labelKey, params)), strong ? node('strong', '', value) : node('span', '', value));
 
 export async function renderJob(root, { id = jobIdFromLocation() } = {}) {
   clear(root);
@@ -38,12 +38,10 @@ export async function renderJob(root, { id = jobIdFromLocation() } = {}) {
     let addr = null;
     let notes = null;
     if (status === 'accepted' || status === 'completed') {
-      const [a, n] = await Promise.all([
-        supabase.from('booking_addresses').select('address_line,unit,city,zip,access_notes,contact_name,contact_phone').eq('booking_id', b.id).maybeSingle(),
-        supabase.from('bookings').select('customer_notes').eq('id', b.id).maybeSingle(),
-      ]);
+      // customer_notes lives in booking_addresses (hidden from the cleaner until accept)
+      const a = await supabase.from('booking_addresses').select('address_line,unit,city,zip,access_notes,customer_notes,contact_name,contact_phone').eq('booking_id', b.id).maybeSingle();
       addr = a.data;
-      notes = n.data && n.data.customer_notes;
+      notes = a.data && a.data.customer_notes;
     }
     draw(b, status, z && z.city, addr, notes);
   }
@@ -72,7 +70,7 @@ export async function renderJob(root, { id = jobIdFromLocation() } = {}) {
     if (!addr) view.append(node('p', 'text-2', t('cleaner.request.where.after')));
     view.append(node('div', 'card stack-s',
       kv('cleaner.request.price', money(b.price_cents)),
-      kv('cleaner.request.commission', `−${money(b.commission_cents)}`),
+      kv('cleaner.request.commission', `−${money(b.commission_cents)}`, false, { percent: b.commission_bps / 100 }),
       kv('cleaner.request.youGet', money(b.cleaner_payout_cents), true),
     ));
     if (addr) {

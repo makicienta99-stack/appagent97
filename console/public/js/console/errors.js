@@ -1,6 +1,6 @@
 // Server error code -> Wren's string key. The server sends stable codes only (never upstream text), so the
 // browser never shows raw errors. Keys that Wren has not written yet fall back to a generic key (see `keyFor`).
-import { hasKey } from './i18n.js';
+import { hasKey, PENDING } from './i18n.js';
 
 const APPROVE = {
   code_required: 'console.mfa.error.code',
@@ -40,6 +40,6 @@ const COMMON = {
 export function keyFor(code, context = 'common', fallback = 'console.error.generic') {
   const table = context === 'approve' ? APPROVE : context === 'chat' ? CHAT : {};
   const key = table[code] ?? COMMON[code];
-  if (key && hasKey(key)) return key;
+  if (key && (hasKey(key) || key in PENDING)) return key; // render with tp()
   return fallback;
 }

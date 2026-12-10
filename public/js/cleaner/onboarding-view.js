@@ -44,6 +44,11 @@ export async function renderOnboarding(root, { profile, flags }) {
   }
 
   let cleaner = loaded;
+  let reviewNote = null; // review_note lives in cleaner_review_notes (own row only)
+  if (cleaner && cleaner.status === 'changes_requested') {
+    const n = await supabase.from('cleaner_review_notes').select('note').eq('cleaner_id', profile.id).maybeSingle();
+    reviewNote = n.data ? n.data.note : null;
+  }
   const state = {
     cleaner,
     name: (cleaner && cleaner.display_name) || profile.full_name || '',
@@ -73,7 +78,7 @@ export async function renderOnboarding(root, { profile, flags }) {
       live,
     );
     if (cleaner && cleaner.status === 'changes_requested') {
-      root.append(node('div', 'banner', node('div', 'banner__text', node('p', '', t('cleaner.status.changes_requested.help')), cleaner.review_note ? node('p', '', cleaner.review_note) : null)));
+      root.append(node('div', 'banner', node('div', 'banner__text', node('p', '', t('cleaner.status.changes_requested.help')), reviewNote ? node('p', '', reviewNote) : null)));
     }
     const h = node('h2', '', t(`cleaner.onboarding.step.${STEPS[step]}`));
     const form = attr(node('form', 'stack'), { novalidate: true });
@@ -145,8 +150,8 @@ export async function renderOnboarding(root, { profile, flags }) {
       const languages = boxes.filter((b) => b.checked).map((b) => b.value);
       const row = { display_name: n, bio: bio.value.trim(), years_experience: yrs, languages };
       const res = state.cleaner
-        ? await supabase.from('cleaner_profiles').update(row).eq('id', profile.id).select('id,status,review_note').maybeSingle()
-        : await supabase.from('cleaner_profiles').insert({ id: profile.id, ...row }).select('id,status,review_note').maybeSingle();
+        ? await supabase.from('cleaner_profiles').update(row).eq('id', profile.id).select('id,status').maybeSingle()
+        : await supabase.from('cleaner_profiles').insert({ id: profile.id, ...row }).select('id,status').maybeSingle();
       if (res.error) return [dbErrorKey(res.error)];
       Object.assign(state, { name: n, bio: row.bio, years: String(yrs), languages: new Set(languages) });
       cleaner = { ...(cleaner || { id: profile.id, status: 'draft' }), ...(res.data || {}) };

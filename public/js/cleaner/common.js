@@ -7,7 +7,7 @@ import { formatMoney, formatWindow } from '../lib/format.js';
 export const BOOKING_COLS =
   'id,service_id,home_size,zip,service_date,time_window,starts_at,ends_at,reply_by,status,price_cents,commission_bps,commission_cents,cleaner_payout_cents';
 export const CLEANER_COLS =
-  'id,display_name,bio,years_experience,languages,status,review_note,is_listed,background_check_status,rating_avg,rating_count';
+  'id,display_name,bio,years_experience,languages,status,is_listed,background_check_status,rating_avg,rating_count';
 export const TZ = 'America/New_York';
 
 /** Set attributes safely: true -> empty attribute, false/null/undefined -> skipped. */
