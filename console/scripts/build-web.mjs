@@ -170,7 +170,7 @@ function writeHeaders(origin) {
     "default-src 'none'",
     "script-src 'self'",
     "style-src 'self'",
-    "img-src 'self'",
+    "img-src 'self' data:",
     `connect-src 'self' ${origin}`,
     "form-action 'self'",
     "frame-ancestors 'none'",
