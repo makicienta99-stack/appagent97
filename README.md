@@ -143,13 +143,27 @@ Apply the migrations by hand, in this order, to the production Supabase project.
 1. `supabase/migrations/20261210120000_profiles_roles.sql` (profiles, roles, helpers)
 2. `supabase/migrations/20261210120100_marketplace_schema.sql` (tables, RLS, reference data)
 3. `supabase/migrations/20261210120200_money_trust.sql` (fees, settings, memberships, background-check tables)
-4. **Before** the next file: in the Supabase dashboard, enable the `pg_cron` extension (Database → Extensions). The booking-expiry job depends on it. Lazy expiry in the RPCs still works without it.
+4. **Before** file 5 (`…120300_marketplace_rpc.sql`): in the Supabase dashboard, enable the `pg_cron` extension (Database → Extensions). The migration schedules the booking-expiry job with it. Lazy expiry in the RPCs still works without it.
 5. `supabase/migrations/20261210120300_marketplace_rpc.sql` (booking RPCs, search, expiry job)
 6. `supabase/migrations/20261210120400_admin_rpc.sql` (admin RPCs and audit)
 
 Then set the initial roles (below), and only then deploy the console and the customer site.
 
-Dashboard settings to confirm before sign-up is opened: email confirmation on, minimum password length 10, "Secure password change" on, TOTP MFA on, the Site URL set to the customer origin, and two exact redirect URLs (customer and console `/auth/callback`). Keep sign-ups closed until a custom email provider is chosen (D-017). The Google OAuth client is entered only in the Supabase dashboard. Use asymmetric JWT signing keys (ES256).
+**Supabase dashboard (leader, by hand, before any real user signs in).** Replace `<customer-site>` and `<console-site>` with your own Netlify hostnames. Do not commit them.
+
+| Setting | Value |
+|---|---|
+| Site URL | `https://<customer-site>` |
+| Redirect URLs (exact, no wildcards) | `https://<customer-site>/auth/callback` and `https://<console-site>/auth/callback` |
+| Minimum password length | 10 |
+| Email confirmation | On |
+| Secure password change | On (this is where re-authentication belongs) |
+| TOTP multi-factor authentication | On |
+| JWT signing keys | Asymmetric (ES256). `auth.getClaims` needs it. Migrate if the project still uses the legacy shared secret |
+| Google provider | Configured in the dashboard only (Google OAuth client ID and secret). Never in a repository file |
+| Public sign-up | **Closed** until a custom SMTP provider is chosen and recorded in a new decision (D-017). Supabase's built-in email is for testing only |
+
+PKCE and `sb_flow_id`: the client uses `flowType: 'pkce'` and does not enable `experimental.appendPkceFlowIdToRedirects`, so the redirect carries no `sb_flow_id` parameter. The Supabase docs say that parameter is appended only when that option is on. If the option is ever enabled, first confirm on the local stack (`supabase start`) that the redirect allow list accepts the extra query string. This has not been verified against the hosted project.
 
 ### Step 5. Deploy order and checks
 
@@ -169,21 +183,18 @@ Use Netlify's instant rollback in the project's **Deploys** list first, because 
 `admin` and `super_admin` are never set by a migration, a seed, a Function, an RPC, an agent or a repository file (D-013, D-016, D-019). The leader does it by hand in the Supabase SQL editor, after the account has signed up and confirmed its email.
 
 ```sql
--- Customer-site admin (admin area at /admin, needs TOTP enrolled at /account/security).
-update public.profiles
-   set role = 'admin'
- where id = (select id from auth.users where email = '<admin account email>');
+-- Customer-site admin (/admin needs TOTP enrolled at /account/security). Placeholder email only.
+update public.profiles set role='admin' where id=(select id from auth.users where email='<email>');
 
 -- Agent Console (super_admin only). Use a dedicated account used only for the console (D-017).
-update public.profiles
-   set role = 'super_admin'
- where id = (select id from auth.users where email = '<console account email>');
+update public.profiles set role='super_admin' where id=(select id from auth.users where email='<email>');
 
 -- Demotion: set the role back to 'customer' the same way, then optionally sign the account out everywhere:
--- delete from auth.sessions where user_id = (select id from auth.users where email = '<account email>');
+-- delete from auth.sessions where user_id = (select id from auth.users where email='<email>');
 ```
+Enrol **two** TOTP factors for each privileged account, so that losing one device does not lock you out (a lost factor is removed by hand in the dashboard as a last resort). The console refuses any token without `aal2`.
 
-Enrol two TOTP factors for each privileged account, so that losing one device does not lock you out. The console refuses any token without `aal2`.
+The ZIP seed (`zip_codes`, migration `20261210120100`) is a third-party list of 186 USPS ZIPs, not an official feed. Check each ZIP against the USPS ZIP Code Lookup before launch. An unknown ZIP is shown as not served, so the gap is honest but visible.
 
 ## Feature flags (`app_flags`)
 

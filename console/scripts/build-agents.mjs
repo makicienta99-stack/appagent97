@@ -153,16 +153,20 @@ export function buildAgents(root) {
 }
 
 // ---- CLI ----
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const arg = (flag, dflt) => { const i = process.argv.indexOf(flag); return i > 0 ? process.argv[i + 1] : dflt; };
-  const root = resolve(arg('--root', join(HERE, '..', '..')));
-  const out = resolve(arg('--out', join(HERE, '..', 'netlify', 'functions', '_generated')));
-  const { pub, server, warnings } = buildAgents(root);
-  // Belt and braces: the public file must never carry a prompt.
+/** Write both files. The public file must never carry a prompt (checked here, so every caller gets it). */
+export function writeAgents({ pub, server }, out) {
   if (JSON.stringify(pub).includes('"systemPrompt"')) throw new Error('public agent list contains a prompt');
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, 'agents.public.json'), JSON.stringify(pub, null, 2) + '\n');
   writeFileSync(join(out, 'agents.server.json'), JSON.stringify(server) + '\n');
-  for (const w of warnings) console.warn(`build-agents: warning: ${w}`);
-  console.log(`build-agents: ${pub.length} agents -> ${out}`);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const arg = (flag, dflt) => { const i = process.argv.indexOf(flag); return i > 0 ? process.argv[i + 1] : dflt; };
+  const root = resolve(arg('--root', join(HERE, '..', '..')));
+  const out = resolve(arg('--out', join(HERE, '..', 'netlify', 'functions', '_generated')));
+  const built = buildAgents(root);
+  writeAgents(built, out);
+  for (const w of built.warnings) console.warn(`build-agents: warning: ${w}`);
+  console.log(`build-agents: ${built.pub.length} agents -> ${out}`);
 }
