@@ -16,7 +16,7 @@ export function safeNext(raw, fallback = DEFAULT_AFTER_SIGNIN) {
     const u = new URL(raw, location.origin);
     if (u.origin !== location.origin) return fallback;
     // never bounce between the auth pages themselves
-    if (/^\/(signin|signup|reset|auth\/callback)(\/|$)/.test(u.pathname)) return fallback;
+    if (/^\/(signin|signup|auth\/callback)(\/|$)/.test(u.pathname)) return fallback;
     return u.pathname + u.search + u.hash;
   } catch {
     return fallback;
