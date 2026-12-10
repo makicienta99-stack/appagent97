@@ -70,6 +70,20 @@ describe('browser code (CSP-safe, textContent only)', () => {
   });
 });
 
+describe('console strings (Wren en.json)', () => {
+  const en = JSON.parse(readFileSync(join(C, 'public', 'i18n', 'en.json'), 'utf8'));
+  const sources = [...walk(join(C, 'public', 'js')).filter((p) => p.endsWith('.js') && !p.endsWith('config.js')), join(C, 'public', 'index.html')];
+  it('every literal console.* key used by the UI exists in en.json', () => {
+    const used = new Set();
+    for (const f of sources) for (const m of readFileSync(f, 'utf8').matchAll(/['"`](console\.[a-z0-9.]+[a-z0-9])['"`]/gi)) used.add(m[1]);
+    expect(used.size).toBeGreaterThan(80);
+    expect([...used].filter((k) => !(k in en))).toEqual([]);
+  });
+  it('no English fallback table is left in the UI code', () => {
+    for (const f of sources) expect(readFileSync(f, 'utf8')).not.toMatch(/\bPENDING\b|\btp\(/);
+  });
+});
+
 describe('generated agent files', () => {
   it('public list has 13 agents and no prompts; server list has prompts', () => {
     const pub = JSON.parse(readFileSync(join(FN, '_generated', 'agents.public.json'), 'utf8'));

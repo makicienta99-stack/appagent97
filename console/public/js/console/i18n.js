@@ -18,6 +18,16 @@ export function t(key, params = {}) {
 
 export const hasKey = (key) => typeof strings[key] === 'string';
 
+/** Apply data-i18n="key" (textContent) and data-i18n-attr="aria-label:key;placeholder:key" under root. */
+export function applyI18n(root = document) {
+  for (const node of root.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  for (const node of root.querySelectorAll('[data-i18n-attr]')) {
+    for (const pair of node.dataset.i18nAttr.split(';')) {
+      const [attr, key] = pair.split(':').map((x) => x.trim());
+      if (attr && key) node.setAttribute(attr, t(key));
+    }
+  }
+}
 
 /** For tests: load strings without fetch. */
 export function setStrings(obj) { strings = obj; }
