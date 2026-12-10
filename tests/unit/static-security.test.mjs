@@ -1,6 +1,6 @@
 // Static security checks over what ships to the browser and to Functions (D-014, D-016, D-019, CSP).
 import { describe, it, expect } from 'vitest';
-import { walk, read } from '../helpers/paths.mjs';
+import { walk, read, exists } from '../helpers/paths.mjs';
 
 // Prefixes are assembled at runtime so this file never contains a secret-looking literal itself.
 const p = (...parts) => parts.join('');
@@ -87,7 +87,6 @@ describe('pages that must exist (docs/07 section 3)', () => {
     'earnings', 'onboarding', 'account', 'membership', 'signin', 'signup', 'reset', 'welcome', 'admin',
     'how-it-works', 'resources', 'offline', '404', 'auth/callback', 'account/security'];
   it.each(pages)('public/%s.html exists', (name) => {
-    const exists = walk('public', { filter: (f) => f === `public/${name}.html` }).length === 1;
-    expect(exists).toBe(true);
+    expect(exists('public', `${name}.html`)).toBe(true);
   });
 });
