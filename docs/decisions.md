@@ -306,6 +306,54 @@ Decisions made by the project leader. Each entry records what we chose, the reas
   - `qa-engineer` adds tests: a proposal that changes `profiles_rls.test.sql` is rejected, flagged SQL without the explicit security verdict can't be approved, and unflagged SQL is not blocked.
 - **Owners:** `agent-console-engineer` (the `validateProposal` and approve checks), `security-expert` (the verdict field), `qa-engineer` (tests).
 
+## D-019 — CleanConnect SF: scope of the first full build, the role model and the admin dashboard
+
+- **Date:** 2026-12-10
+- **Status:** The leader requested this build on 2026-12-10: the app name, the feature scope, customer / cleaner / admin dashboards, EN + ES, How It Works and Resources pages, and that payments and the background-check vendor are **not** connected. The role model, the admin placement and the build rulings below are by `software-architect` within that request, aligned with the UX flows (`docs/design/ux-flows.md`). The full spec is [07-app-spec.md](07-app-spec.md).
+- **Decision:**
+  1. **Name.** The product is **CleanConnect SF** (manifest `name`; `short_name` "CleanConnect"). The repository and team name "CleanConnect" stay as they are.
+  2. **Built in this build:**
+     - Search cleaners by ZIP, filtered by service, language and background-check status. Compare services and prices.
+     - Cleaner profiles with services, prices per home size, ZIPs served and reviews.
+     - Booking requests on a cleaner's weekly availability (date + Morning/Afternoon window).
+     - Managing reservations: cancel; accept or decline; mark complete. Requests the cleaner doesn't answer by the reply deadline expire.
+     - Reviews after a completed booking.
+     - Cleaner onboarding (profile, services and prices, ZIPs, availability, submit for review).
+     - Customer / cleaner / admin dashboards, EN/ES, the How It Works, Resources, offline and not-found pages, the installable PWA, and the Agent Console (D-012, D-016, D-017).
+     - **Out of this build:** recurring bookings and their discounts, add-ons, rescheduling (cancel and book again), messaging, photos, push, and post-construction (quote only).
+  3. **Modeled but not connected (no fake success):**
+     - Booking fees and commissions are computed and stored server-side in SQL.
+     - Memberships and background checks are tables that **no client and no admin can write**. They will be written only by the future provider integrations.
+     - The integration points are 3 customer Functions (`/api/checkout`, `/api/membership-subscribe`, `/api/background-check-start`). They run the auth guard, then return **`501 {"error":"<feature>_not_enabled"}`**.
+     - Every booking is stored with `payment_status = 'not_collected'`. Every cleaner's background check reads `none` until a vendor exists.
+     - **Feature flags live in the database** (`public.app_flags`: `signup_open`, `payments_enabled`, `background_checks_enabled`, `google_signin_enabled`). Everyone can read them and only the leader changes them (SQL editor), so **switching a flag needs no deploy and costs no credits**. Flags only change UI copy and gate the stubs. Turning `payments_enabled` on still returns 501 until the integration is built under a new decision.
+  4. **Email (D-017 still applies):** the sign-up UI is built. With `signup_open = false`, `/signup` shows the closed state. **Sign-ups stay off in the Supabase dashboard** until an SMTP provider is chosen; that setting is the real control, and the flag is only UX. Pilot accounts are added by the leader in the dashboard. **There is no waitlist form or table:** it would collect emails nobody can send to yet, from an anonymous insert with no CAPTCHA (D-016).
+  5. **Role model (supersedes the enum values of D-016 item 2; everything else in D-016 still applies):**
+     - `user_role` = (`customer`, `cleaner`, `admin`, `super_admin`). `profiles.role` defaults to **`customer`** (it was `user`). The trigger still inserts the id only and never reads `raw_user_meta_data`.
+     - **Customer or cleaner is chosen once, server-side,** with the RPC `choose_account_type('customer' | 'cleaner')`. The sign-up form's choice is replayed after the first sign-in; Google users pick on `/welcome`. The RPC succeeds only while `account_type_chosen_at` is null and the role is `customer`. It sets the role and the timestamp, and after that no client can change either (no column grant). `admin` and `super_admin` can never be chosen. One role per account.
+     - **`admin` and `super_admin` are set only by the leader, by hand** in the SQL editor (D-013, D-016 item 7). Never by a migration, seed, Function, RPC or agent. No RPC or grant lets anyone change a role, except `choose_account_type` above.
+     - D-016's "no RLS policy reads `role`" now applies to **`super_admin` only**. Customer, cleaner and admin rights are checked in the database through `security definer` helpers in the non-exposed `private` schema (`private.app_role()`, `private.is_admin()`, `private.assert_admin()`), which avoids policy recursion on `profiles`. `super_admin` still has **no** database privileges: `is_admin()` is true only for `role = 'admin'`.
+  6. **Admin dashboard ruling: a separate `admin` role on the customer site, not `super_admin`.**
+     - The admin area is `/admin` on the customer site. It needs role **`admin` + `aal2`** (TOTP enrolled on the customer site at `/account/security`).
+     - Every admin read and write goes through `admin_*` RPCs (`security definer`, first statement `private.assert_admin()`, one `admin_audit` row per write). There are no admin RLS policies and no direct table grants for admins.
+     - Admin powers: read-only lists of users, cleaners, bookings and fees; **approve, request changes or suspend a cleaner profile**. Admins can't change roles, prices, fees, payments, memberships or background-check status.
+     - The **Agent Console stays `super_admin` only** (D-012, D-016, D-017). The two roles are **different accounts**, and the console guard requires `role = 'super_admin'` exactly, so an `aal2` admin token from the customer site can't open the console.
+     - *Why not the console:* marketplace admin is a data job that Supabase already authorizes. Putting it in the console would widen the blast radius of the project that holds the Claude key and the GitHub token, and the console is leader-only code.
+     - *Trade-off:* admin pages are agent-writable code on the customer origin (F7). The control is the database (RPC checks + `aal2` + audit), not the page.
+  7. **Front-end stack:** vanilla ES modules in `public/js/**` and supabase-js, bundled by esbuild into `public/dist/` (gitignored), with no framework. A static multi-page site: one HTML file per route and one entry module per page. Path parameters (`/cleaners/:id`, `/book/:cleanerId`, `/bookings/:id`, `/jobs/:id`) are 200 rewrites in `netlify.toml`.
+  8. **Security headers are generated at build** into the publish directory's `_headers` file, from `SUPABASE_URL` (customer and console), so no project hostname is written in the repository (D-014) and local dev gets the local Supabase origin. `netlify.toml` holds no CSP.
+- **Consequences:**
+  - **Deny-list additions (D-005; deny always wins).** These are generated at build and must never come from a proposal: `public/dist/**`, `public/js/config.js`, `public/sw-manifest.js` (imported by `public/sw.js`). `public/_headers` is already denied. **The D-018 role-test rule covers `supabase/tests/profiles_*.test.sql` and `supabase/tests/roles_*.test.sql`**, so role-guarding tests must use one of those prefixes (this build: `profiles_rls.test.sql`, `roles_admin.test.sql`). Owner: `agent-console-engineer` (`validateProposal`), tests by `qa-engineer`.
+  - **Customer Functions ship now** (the 3 stubs), so the customer project adds Functions scope to `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` (D-016 had planned this for phase 2). The customer guard is `netlify/functions/_lib/auth.mts` `requireUser`. It is a separate copy from the console's `requireSuperAdmin`, so the module boundary of [03](03-architecture.md) §3 holds.
+  - **Request expiry runs inside Supabase** (`pg_cron` job every 10 minutes calling `private.expire_stale_bookings()`), plus the same check inside every booking RPC. That adds no server and no Netlify credits (D-001).
+  - The `profiles` pgTAP case P8 and the role enum in [03](03-architecture.md) §5 and [05](05-testing-accessibility.md) §1 read `customer` instead of `user` from now on.
+  - **The console lists each agent's knowledge files** (`knowledge/<agent>/docs|examples`), read at console build. The console `ignore` list (D-015) is **unchanged**: a knowledge-only commit doesn't rebuild the console, so the list refreshes on the next console build. This keeps D-015 intact and saves credits; the cost is a stale list in between.
+  - **Deploys:** the build ships as **2 production deploys (30 credits)**: the console first, then the customer site, both as leader commits after the security + QA gate. Migrations, pgTAP, docs and tests cost 0 (D-015 paths).
+- **Open items:**
+  - **Leader:** how pilot bookings are paid while Stripe is off (the UI says no payment is taken and the cleaner confirms the price). Whether one person may hold both a customer and a cleaner account. The SMTP provider (D-017).
+  - **Before payments or a vendor connect (next decision):** a Stripe or vendor webhook has no user token, so it can't write through RLS, and D-016 forbids the secret key. Choose either a webhook-secret-guarded `security definer` RPC or a narrowly scoped secret key in one Function (supersedes part of D-016).
+  - **`security-expert`:** review admin `aal2` on the customer origin (F7 path), `choose_account_type`, the `private` helper grants and the `pg_cron` job (D-018 flags all of them).
+
 ---
 
 ## Sources
