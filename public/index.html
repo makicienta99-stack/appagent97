@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home · CleanConnect SF</title>
+<meta name="description" content="Book trusted, bilingual cleaners in Miami-Dade, Broward and Palm Beach. See the total price before you book.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0E7C86" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1418" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CleanConnect">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-page="home">
+<a class="skip-link" href="#main" data-i18n="app.skip">Skip to main content</a>
+<div class="app-shell">
+<div class="banner banner--offline" role="status" hidden data-i18n="offline.banner">You're offline. Some things may be out of date.</div>
+<header class="topbar glass"><a class="topbar__brand" href="/">CleanConnect SF</a><div class="topbar__actions"></div></header>
+<nav class="sidenav glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+<main class="app-main" id="main" tabindex="-1">
+<section class="hero stack" aria-labelledby="home-title">
+<h1 id="home-title" data-i18n="home.title">A clean home, booked in a minute</h1>
+<p class="text-2" data-i18n="home.subtitle">Find trusted, bilingual cleaners in Miami-Dade, Broward and Palm Beach. See the total price before you book.</p>
+<form id="zip-form" novalidate class="stack-s">
+<div class="field" id="zip-field">
+<label class="field__label" for="zip" data-i18n="home.zip.label">ZIP code</label>
+<input class="input" id="zip" name="zip" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}" enterkeyhint="search" aria-describedby="zip-hint zip-err">
+<p class="field__hint" id="zip-hint" data-i18n="home.zip.hint">We use it to show cleaners near you.</p>
+<p class="field__error" id="zip-err"></p>
+</div>
+<button class="btn btn--primary btn--block" type="submit" data-i18n="home.cta.search">Find a cleaner</button>
+</form>
+<p><a href="/how-it-works" data-i18n="home.cta.how">See how it works</a></p>
+</section>
+<div id="install-slot"></div>
+<section aria-labelledby="seg-title">
+<div class="section-title"><h2 id="seg-title" data-i18n="home.segments.title">Cleaning for every kind of place</h2></div>
+<ul class="list">
+<li><a class="list-row" href="/search?service=standard"><span class="list-row__main"><span class="list-row__title" data-i18n="home.segment.home">Homes and apartments</span></span><span class="list-row__chevron" aria-hidden="true"></span></a></li>
+<li><a class="list-row" href="/search?service=str"><span class="list-row__main"><span class="list-row__title" data-i18n="home.segment.str">Airbnb and short-term rentals</span></span><span class="list-row__chevron" aria-hidden="true"></span></a></li>
+<li><a class="list-row" href="/search?service=moveout"><span class="list-row__main"><span class="list-row__title" data-i18n="home.segment.moveout">Move-in and move-out</span></span><span class="list-row__chevron" aria-hidden="true"></span></a></li>
+<li><a class="list-row" href="/search?service=str"><span class="list-row__main"><span class="list-row__title" data-i18n="home.segment.manager">Property managers</span></span><span class="list-row__chevron" aria-hidden="true"></span></a></li>
+</ul>
+</section>
+<section aria-labelledby="trust-title">
+<div class="section-title"><h2 id="trust-title" data-i18n="home.trust.title">Why people book with us</h2></div>
+<div class="grid">
+<article class="card"><h3 class="card__title" data-i18n="home.trust.price">One clear total</h3><p class="card__meta" data-i18n="home.trust.price.body">The service price and the booking fee are shown before you confirm. No surprises.</p></article>
+<article class="card"><h3 class="card__title" data-i18n="home.trust.local">Local and bilingual</h3><p class="card__meta" data-i18n="home.trust.local.body">Cleaners from your neighborhood who speak English, Spanish or both.</p></article>
+<article class="card"><h3 class="card__title" data-i18n="home.trust.checks">Background checks</h3><p class="card__meta" data-i18n="home.trust.checks.body">Cleaners can complete a background check. Their profile shows the status honestly.</p></article>
+</div>
+</section>
+<p><a class="btn" href="/signup?role=cleaner" data-i18n="home.cleaner.cta">Are you a cleaner? Join CleanConnect</a></p>
+</main>
+<nav class="tabbar glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+</div>
+<div class="toast-region" aria-live="polite"></div>
+<script type="module" src="/dist/home.js"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+# CleanConnect SF: customer project (repository root). Owner: netlify-engineer (Nico).
+# Decisions: D-001 (static + Functions + Supabase), D-003 (Free plan credits), D-008 (build is the
+# release gate), D-012 (customer site has no console code), D-014 (no hostnames or secrets in this
+# file), D-015 (guarded ignore command), D-019 (headers generated at build into public/_headers).
+# Secrets never go in this file. Values set in the Netlify UI are read at runtime, not from here.
+
+[build]
+  publish = "public"
+  # D-008 gate: build-web writes config.js, sw-manifest.js, dist/ and _headers, and fails on any
+  # missing setting or secret-shaped value. test:netlify runs lint and the unit tests. If any step
+  # fails, nothing is published and the current production deploy stays live.
+  command = "node scripts/build-web.mjs && npm run test:netlify"
+  # D-015 guarded ignore (exit 0 skips the build). Guards: builds on the first build (no cached
+  # ref) and on a redeploy of the same commit. Literal string so the inner double quotes need no escaping.
+  ignore = '[ -n "$CACHED_COMMIT_REF" ] && [ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ scripts/ netlify.toml package.json package-lock.json'
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Pretty path parameters (spec §3). Netlify serves x.html at /x on its own; these are the routes
+# with a parameter, rewritten with status 200 so the browser keeps the URL and the page reads the
+# id from location.pathname.
+[[redirects]]
+  from = "/cleaners/:id"
+  to = "/cleaner.html"
+  status = 200
+
+[[redirects]]
+  from = "/book/:cleanerId"
+  to = "/book.html"
+  status = 200
+
+[[redirects]]
+  from = "/bookings/:id"
+  to = "/booking.html"
+  status = 200
+
+[[redirects]]
+  from = "/jobs/:id"
+  to = "/job.html"
+  status = 200
+
+# The service worker must always be re-checked, so an update reaches installed phones (spec §7, pwa skill).
+# All other security headers, the CSP and the manifest type are generated into public/_headers at build.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"

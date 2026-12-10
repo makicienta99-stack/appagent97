@@ -60,7 +60,7 @@ describe('server error codes (docs/07 section 5) map to existing i18n keys', () 
 
   for (const row of specErrorCodes()) {
     if (row.redirect) {
-      it(`${row.code} is a redirect, not a message`, () => expect(row.keys).toEqual([]));
+      it(`${row.code} is a redirect, not a message`, () => expect(row.keys.every((k) => k.startsWith('/'))).toBe(true));
       continue;
     }
     for (const key of row.keys) {
@@ -109,7 +109,9 @@ describe('every literal key used by the pages exists', () => {
       for (const m of text.matchAll(/\bt\(\s*['"]([a-zA-Z][\w.]+)['"]/g)) used.set(m[1], f);
       for (const m of text.matchAll(/(?:titleKey|labelKey|textKey|i18nKey)\s*:\s*['"]([\w.]+)['"]/g)) used.set(m[1], f);
     }
-    const missing = [...used].filter(([k]) => !(k in EN) || !(k in ES)).map(([k, f]) => `${k}  (${f})`);
+    // A key ending in "." is a dynamic prefix (t('cleaner.status.' + status)): at least one key must carry it.
+    const has = (L, k) => (k.endsWith('.') ? Object.keys(L).some((x) => x.startsWith(k)) : k in L);
+    const missing = [...used].filter(([k]) => !has(EN, k) || !has(ES, k)).map(([k, f]) => `${k}  (${f})`);
     expect(missing).toEqual([]);
   });
 });

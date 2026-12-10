@@ -13,6 +13,10 @@ vi.mock('../../public/js/lib/session.js', () => ({
   getSession: async () => null,
 }));
 
+// api.js redirects with location.assign on mfa_required; Node has no `location`, so STUB one.
+const assign = vi.fn();
+globalThis.location = { assign, pathname: '/admin', search: '?view=users' };
+
 const { rpc, callFunction } = await import('../../public/js/lib/api.js');
 
 // Postgres raises `raise exception '<code>' using errcode = 'P0001'`; PostgREST puts the code in `message`.
@@ -22,7 +26,7 @@ const rows = specErrorCodes().filter((r) => !r.redirect && r.keys.length);
 const acceptable = (r) => r.keys.filter((k) => !k.endsWith('.*'));
 
 describe('rpc(): maps server codes to { code, key }', () => {
-  beforeEach(() => rpcMock.mockReset());
+  beforeEach(() => { rpcMock.mockReset(); assign.mockReset(); });
 
   it.each(rows.map((r) => [r.code, r]))('%s', async (_code, row) => {
     rpcMock.mockResolvedValue(pgError(row.code));
@@ -38,10 +42,12 @@ describe('rpc(): maps server codes to { code, key }', () => {
     expect(res.error.key in EN, `${res.error.key} must exist in EN`).toBe(true);
   });
 
-  it('mfa_required is a redirect: code kept, no message key required', async () => {
+  it('mfa_required redirects to /account/security?next=<current page> and keeps the code', async () => {
     rpcMock.mockResolvedValue(pgError('mfa_required'));
     const res = await rpc('admin_overview', {});
     expect(res.error.code).toBe('mfa_required');
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign.mock.calls[0][0]).toBe('/account/security?next=' + encodeURIComponent('/admin?view=users'));
   });
 
   it('an unknown server message falls back to error.generic.body and never leaks upstream text', async () => {
@@ -69,7 +75,7 @@ describe('rpc(): maps server codes to { code, key }', () => {
 describe('callFunction(): Bearer token and status mapping (fetch STUBBED)', () => {
   const origFetch = globalThis.fetch;
   const reply = (status, body) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
-  beforeEach(() => { globalThis.fetch = origFetch; });
+  beforeEach(() => { globalThis.fetch = origFetch; assign.mockReset(); });
 
   it('sends Authorization: Bearer <token> and JSON body', async () => {
     const f = reply(501, { error: 'payments_not_enabled' });

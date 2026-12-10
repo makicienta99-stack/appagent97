@@ -1,0 +1,51 @@
+# CleanConnect Agent Console: console project. Netlify base directory = console/ (D-012).
+# Owner: netlify-engineer (Nico). Decisions: D-008 (the build is the gate), D-012 (separate project,
+# origin and secrets), D-014 (no hostnames or secrets in this file), D-015 (guarded ignore command),
+# D-016/D-017 (Supabase Auth in the browser, guard in every Function), D-019 (headers generated at build).
+# Secrets never go in this file. Console secrets are set in the Netlify UI, Functions scope only.
+# Paths in this file are relative to the base directory (console/).
+
+[build]
+  publish = "public"
+  # D-008 gate: build-agents writes the agent list and the Function prompts, build-web writes config.js,
+  # the bundles and the console _headers (strict CSP, no service worker). Then the console tests run.
+  # Any failure leaves the current production deploy live.
+  command = "npm run build && npm run test:netlify"
+  # D-015 guarded ignore (exit 0 skips the build). Builds on the first build (no cached ref) and on a
+  # redeploy of the same commit. Only console/ and the agent definitions decide whether the console rebuilds.
+  ignore = '[ -n "$CACHED_COMMIT_REF" ] && [ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../.claude/agents/'
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Single-page console (History API routes, spec §8). Real files win over these rules, because
+# no force flag is set. Every /api/* route is claimed by its own Function (no /api redirect, D-005).
+[[redirects]]
+  from = "/agents"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/agents/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/proposals"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/proposals/*"
+  to = "/index.html"
+  status = 200
+
+# Supabase Auth redirect target for sign-in on the console origin (D-016 item 7).
+[[redirects]]
+  from = "/auth/callback"
+  to = "/index.html"
+  status = 200
