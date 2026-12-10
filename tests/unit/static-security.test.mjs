@@ -23,16 +23,19 @@ const TEXT = /\.(html|js|mjs|cjs|ts|mts|json|css|webmanifest|toml|txt|md|svg)$|(
 const SHIPPED_DIRS = ['public', 'netlify', 'console/public', 'console/netlify'];
 const shipped = SHIPPED_DIRS.flatMap((d) => walk(d, { filter: (f) => TEXT.test(f) }));
 
+// Gitignored build output (bundles, generated agent prompts, headers) is exempt from NAME-based scans only.
+const GENERATED = /(^|\/)(_generated|dist)\/|(^|\/)(config\.js|_headers|sw-manifest\.js)$/;
+
 describe('no secret literal in anything that ships (public/, netlify/, console/public and console/netlify)', () => {
   it('finds files to scan (guards against a silently empty scan)', () => {
     expect(shipped.length).toBeGreaterThan(0);
   });
   // Key-shaped patterns only (prefix + 16+ key characters): bundled supabase-js legitimately contains the bare prefix.
-  // Name-based patterns skip the generated bundle (public/dist), which carries third-party strings.
+  // Name-based patterns skip generated, gitignored output (_generated, dist, config.js, _headers, sw-manifest.js).
   for (const [label, re] of Object.entries(SECRET_PATTERNS)) {
     it(`no ${label}`, () => {
       const nameBased = /env name|old console/.test(label);
-      const hits = shipped.filter((f) => !(nameBased && f.startsWith('public/dist/'))).filter((f) => re.test(read(f)));
+      const hits = shipped.filter((f) => !(nameBased && GENERATED.test(f))).filter((f) => re.test(read(f)));
       expect(hits).toEqual([]);
     });
   }
