@@ -8,7 +8,8 @@ export const BATCH_MAX_FILES = 20; // D-010 item 3
 // until a base64 blob path exists (reported as a deviation).
 export const ALLOWED_EXTENSIONS = ['.html', '.css', '.js', '.mjs', '.json', '.md', '.svg', '.sql', '.txt'];
 
-export const ALLOW_PREFIXES = ['public/', 'docs/', 'supabase/migrations/', 'supabase/tests/', 'tests/'];
+// tests/e2e/ only: tests/unit and tests/helpers run in the Netlify build (F36; also denied below as a second layer).
+export const ALLOW_PREFIXES = ['public/', 'docs/', 'supabase/migrations/', 'supabase/tests/', 'tests/e2e/'];
 
 /** Deny rules, matched against the lower-cased path. Each has a reason for the UI and the audit log. */
 export const DENY_RULES: { re: RegExp; why: string }[] = [
@@ -28,6 +29,9 @@ export const DENY_RULES: { re: RegExp; why: string }[] = [
   { re: /^public\/js\/config\.js$/, why: 'generated config (D-019)' },
   { re: /^public\/sw-manifest\.js$/, why: 'generated service worker manifest (D-019)' },
   { re: /^supabase\/tests\/(.*\/)?(profiles|roles)_[^/]*$/, why: 'role-protecting test (D-018, D-019)' },
+  // Vera G1 F36: tests/unit (and the helpers it imports) run INSIDE the customer Netlify build, after _headers,
+  // dist/ and config.js are generated, so a test could rewrite build output or delete gate tests. tests/e2e stays open.
+  { re: /^tests\/(unit|helpers)\//, why: 'runs in the Netlify build (D-005, D-008)' },
 ];
 
 // Secret-looking strings (docs/04 §5, secrets-management). Built so that docs mentioning a bare prefix still pass.
@@ -45,10 +49,29 @@ export const SECRET_PATTERNS: RegExp[] = [
 // D-018: SQL that touches roles is flagged (substring, case-insensitive; over-flagging is intended).
 export const ROLE_SQL = /profiles|role|user_role|auth\.users|security\s+definer|grant|revoke|alter\s+default\s+privileges|polic(y|ies)|row\s+level\s+security/i;
 
+// Vera G1 F36: public/** JavaScript that reaches for server/Node APIs, or loads code by a computed name, needs the
+// explicit security verdict (like D-018 role SQL). Browser code never needs these.
+export const SERVER_API_JS = /\bnode:|child_process|\brequire\s*\(|\bprocess\.|writeFile|globalThis\s*\[/;
+const ANY_IMPORT_CALL = /\bimport\s*\(/g;
+const LITERAL_IMPORT_CALL = /\bimport\s*\(\s*(['"])[^'"\n`$]*\1\s*\)/g;
+/** True when a line has an import( whose argument is not a plain string literal. */
+export function hasDynamicImport(line: string) {
+  return (line.match(ANY_IMPORT_CALL)?.length ?? 0) > (line.match(LITERAL_IMPORT_CALL)?.length ?? 0);
+}
+
 export type Action = 'create' | 'update' | 'delete';
 export interface ProposalFile { path: string; action: Action; content: string }
 export interface SqlFlag { path: string; line: number; text: string }
-export interface Flags { sql: SqlFlag[]; sqlDeleted: string[]; externalOrigins: string[]; scriptSrc: string[] }
+export interface Flags {
+  sql: SqlFlag[];
+  sqlDeleted: string[];
+  /** Every file under supabase/migrations/** (Vera G1 F38: keyword flags can be dodged with dynamic SQL). */
+  migrations?: string[];
+  /** public/** JS lines using Node/server APIs or a non-literal import() (Vera G1 F36). */
+  serverApi?: SqlFlag[];
+  externalOrigins: string[];
+  scriptSrc: string[];
+}
 export type Validated = { ok: true; value: { summary: string; files: ProposalFile[] }; flags: Flags; errors: [] } | { ok: false; errors: string[] };
 
 const bytes = (s: string) => new TextEncoder().encode(s).byteLength;
@@ -80,14 +103,20 @@ export const isDeniedPath = (p: string) => /denied path/.test(checkPath(p) ?? ''
 function findSecrets(s: string) { return SECRET_PATTERNS.some((r) => r.test(s)); }
 
 export function flagsFor(files: ProposalFile[]): Flags {
-  const flags: Flags = { sql: [], sqlDeleted: [], externalOrigins: [], scriptSrc: [] };
+  const flags: Flags = { sql: [], sqlDeleted: [], migrations: [], serverApi: [], externalOrigins: [], scriptSrc: [] };
   const origins = new Set<string>();
   for (const f of files) {
     const lower = f.path.toLowerCase();
+    if (lower.startsWith('supabase/migrations/')) flags.migrations!.push(f.path);
     if (lower.endsWith('.sql')) {
       if (f.action === 'delete') flags.sqlDeleted.push(f.path);
       f.content.split('\n').forEach((text, i) => {
         if (ROLE_SQL.test(text)) flags.sql.push({ path: f.path, line: i + 1, text: text.trim().slice(0, 200) });
+      });
+    }
+    if (lower.startsWith('public/') && /\.m?js$/.test(lower)) {
+      f.content.split('\n').forEach((text, i) => {
+        if (SERVER_API_JS.test(text) || hasDynamicImport(text)) flags.serverApi!.push({ path: f.path, line: i + 1, text: text.trim().slice(0, 200) });
       });
     }
     if (/\.(m?js|html|css|svg)$/.test(lower)) {
@@ -96,11 +125,19 @@ export function flagsFor(files: ProposalFile[]): Flags {
     }
   }
   flags.externalOrigins = [...origins].sort().slice(0, 50);
+  flags.serverApi = flags.serverApi!.slice(0, 200);
   return flags;
 }
 
-/** True when a proposal needs the explicit role-SQL security verdict (D-018). */
-export const needsRoleSqlVerdict = (flags: Flags) => flags.sql.length > 0 || flags.sqlDeleted.length > 0;
+/**
+ * True when a proposal needs the explicit security verdict (security PASS with role_sql_reviewed = true):
+ * role SQL (D-018), any deleted SQL file, ANY migration (F38), or server-API JS under public/ (F36).
+ * Over-flagging is intended. Approve recomputes flags from the stored content, never from stored flags.
+ */
+export const needsSecurityVerdict = (flags: Flags) =>
+  flags.sql.length > 0 || flags.sqlDeleted.length > 0 || (flags.migrations?.length ?? 0) > 0 || (flags.serverApi?.length ?? 0) > 0;
+/** Kept for existing callers: same rule as needsSecurityVerdict. */
+export const needsRoleSqlVerdict = needsSecurityVerdict;
 
 /** Validate a propose_change input (model output = untrusted). Unknown fields are rejected. */
 export function validateProposal(input: unknown): Validated {

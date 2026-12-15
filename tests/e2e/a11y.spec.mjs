@@ -37,12 +37,17 @@ for (const lang of ['en', 'es']) {
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       expect(await scan(page)).toEqual([]);
     });
-    test(`[stubbed: invalid sign-in] error state has no violations`, async ({ page }) => {
+    test(`[stubbed: Auth 400] failed sign-in state (form alert shown) has no violations`, async ({ page }) => {
+      // The page-level role=alert appears only after a server answer; empty-field errors are inline and not alerts.
       await setLang(page, lang);
       await stubSupabase(page);
+      await page.route(/\/auth\/v1\/token/, (r) => r.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }) }));
       await page.goto('/signin');
+      await page.locator('input[type="email"], input[autocomplete="username"]').first().fill('person@example.test');
+      await page.locator('input[type="password"]').first().fill('wrong-password-123');
       await page.locator('form button[type="submit"]').first().click();
-      await expect(page.getByRole('alert').first()).toBeVisible();
+      await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
       expect(await scan(page)).toEqual([]);
     });
   });

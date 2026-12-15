@@ -60,3 +60,32 @@ describe('public/data/resources.json (docs/07 section 7)', () => {
     for (const r of data.filter((x) => x.external)) expect(r.href).toMatch(/^https:\/\//);
   });
 });
+
+describe('netlify.toml build gate order (D-008, Vera F36)', () => {
+  // The tests run BETWEEN two build-web runs: the first creates what the tests need, the integrity check proves the tests
+  // changed no tracked or untracked source file, and the second build-web regenerates the shipped files.
+  const toml = read('netlify.toml');
+  const command = /\[build\][\s\S]*?\n\s*command\s*=\s*'([^']+)'/.exec(toml)?.[1] ?? /\[build\][\s\S]*?\n\s*command\s*=\s*"([^"]+)"/.exec(toml)?.[1];
+  it('has a [build] command', () => expect(command).toBeTruthy());
+  it('runs build-web, then test:netlify, then the integrity checks, then build-web again, in that order', () => {
+    const at = (needle, from = 0) => command.indexOf(needle, from);
+    const first = at('node scripts/build-web.mjs');
+    const gate = at('npm run test:netlify', first + 1);
+    const diff = at('git diff --quiet HEAD', gate + 1);
+    const status = at('git status --porcelain', diff + 1);
+    const second = at('node scripts/build-web.mjs', status + 1);
+    expect([first, gate, diff, status, second].every((n) => n >= 0), `order not found in: ${command}`).toBe(true);
+    expect(first < gate && gate < diff && diff < status && status < second).toBe(true);
+  });
+  it('joins the steps with && so any failure stops the build', () => {
+    expect(command).not.toMatch(/;|\|\|/);
+    expect(command.split('&&').length).toBeGreaterThanOrEqual(5);
+  });
+  it('runs build-web exactly twice and the tests once', () => {
+    expect(command.match(/node scripts\/build-web\.mjs/g)).toHaveLength(2);
+    expect(command.match(/npm run test:netlify/g)).toHaveLength(1);
+  });
+  it('the integrity check exempts only the generated files', () => {
+    for (const g of [':!public/dist', ':!public/js/config.js', ':!public/_headers', ':!public/sw-manifest.js']) expect(command).toContain(g);
+  });
+});

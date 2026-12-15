@@ -58,12 +58,12 @@ describe('copy matches the build spec', () => {
 describe('server error codes (docs/07 section 5) map to existing i18n keys', () => {
   const rows = specErrorCodes();
 
-  it('parses the whole table (17 codes)', () => {
+  it('parses the whole table (23 codes, G3 additions included)', () => {
     expect(rows.map((r) => r.code).sort()).toEqual([
-      'already_reviewed', 'area_not_served', 'background_checks_not_enabled', 'invalid_rating',
-      'invalid_transition', 'invalid_zip', 'mfa_required', 'not_allowed', 'payments_not_enabled',
-      'price_changed', 'profile_incomplete', 'rate_limited', 'request_taken', 'sign_in_required',
-      'slot_unavailable', 'too_soon', 'window_conflict',
+      'already_reviewed', 'area_not_served', 'background_checks_not_enabled', 'invalid_input', 'invalid_price',
+      'invalid_rating', 'invalid_transition', 'invalid_zip', 'mfa_required', 'network', 'not_allowed', 'not_found',
+      'payments_not_enabled', 'price_changed', 'profile_incomplete', 'rate_limited', 'request_taken',
+      'service_unavailable', 'settings_missing', 'sign_in_required', 'slot_unavailable', 'too_soon', 'window_conflict',
     ].sort());
   });
 

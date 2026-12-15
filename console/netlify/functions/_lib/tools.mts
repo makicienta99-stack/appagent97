@@ -49,7 +49,7 @@ export const GET_PROPOSAL = {
 export const RECORD_REVIEW = {
   name: 'record_review',
   description:
-    'Record your review verdict on a proposal after reading it with get_proposal. PASS only if you found no blocking issue. Set role_sql_reviewed to true only if you are the security reviewer and you explicitly reviewed every flagged role-related SQL line (D-018).',
+    'Record your review verdict on a proposal after reading it with get_proposal. PASS only if you found no blocking issue. Set role_sql_reviewed to true only if you are the security reviewer and you explicitly reviewed every flagged item: role-related SQL lines (D-018), every migration file, and any flagged server-API JavaScript under public/. You cannot review a proposal your own agent made.',
   strict: true,
   input_schema: {
     type: 'object', additionalProperties: false, required: ['proposal_id', 'verdict', 'notes', 'role_sql_reviewed'],
