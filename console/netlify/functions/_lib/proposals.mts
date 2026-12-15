@@ -63,9 +63,10 @@ export const isExpired = (p: Proposal, now = deps.now()) => now - Date.parse(p.c
 
 export type GateState = 'pass' | 'fail' | 'waiting';
 export function reviewState(p: Proposal) {
-  const s = (r?: Review): GateState => (!r ? 'waiting' : r.verdict === 'PASS' ? 'pass' : 'fail');
+  // A verdict recorded by the proposing agent itself never counts (Vera G1 F37).
+  const s = (r?: Review): GateState => (!r || r.by === p.agent ? 'waiting' : r.verdict === 'PASS' ? 'pass' : 'fail');
   const roleSqlNeeded = needsRoleSqlVerdict(p.flags);
-  const roleSqlOk = !roleSqlNeeded || (p.reviews.security?.verdict === 'PASS' && p.reviews.security.roleSqlReviewed === true);
+  const roleSqlOk = !roleSqlNeeded || (p.reviews.security?.verdict === 'PASS' && p.reviews.security.roleSqlReviewed === true && p.reviews.security.by !== p.agent);
   const security = s(p.reviews.security);
   const qa = s(p.reviews.qa);
   return { security, qa, roleSqlNeeded, roleSqlOk, ready: security === 'pass' && qa === 'pass' && roleSqlOk };

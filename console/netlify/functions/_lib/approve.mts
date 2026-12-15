@@ -87,6 +87,8 @@ export async function approveBatch(gate: GateOk, raw: Record<string, unknown>, i
     seen.set(k, p.id);
   }
   for (const p of ps) {
+    // Vera G1 F37: a verdict recorded by the proposing agent is refused outright, not just ignored.
+    if (p.reviews.security?.by === p.agent || p.reviews.qa?.by === p.agent) return refuse(409, 'self_review', { proposalId: p.id });
     const g = reviewState(p);
     if (g.security !== 'pass' || g.qa !== 'pass') return refuse(409, 'checks_failed', { proposalId: p.id });
     if (!g.roleSqlOk) return refuse(409, 'role_sql_verdict_required', { proposalId: p.id });

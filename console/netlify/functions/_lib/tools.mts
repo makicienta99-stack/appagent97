@@ -136,8 +136,14 @@ export async function handleRecordReview(input: unknown, ctx: ToolCtx): Promise<
   if (typeof o.notes !== 'string' || o.notes.length > 4000) return err('notes must be text up to 4000 characters.');
   if (typeof o.role_sql_reviewed !== 'boolean') return err('role_sql_reviewed must be true or false.');
   const gate = ctx.agent.name === 'security-expert' ? 'security' : 'qa';
+  // Vera G1 F37: no agent reviews its own proposal (qa-engineer can both propose and review).
+  const target = await getProposal(o.proposal_id);
+  if (target && target.agent === ctx.agent.name) {
+    await audit({ action: 'review_refused', user_id: ctx.userId, session_id: ctx.sessionId, ip: ctx.ip, agent: ctx.agent.name, proposalIds: [target.id], details: { reason: 'self_review' } });
+    return err('You cannot review a proposal your own agent made. Another reviewer must record this verdict.');
+  }
   const updated = await updateProposal(o.proposal_id, (p) => {
-    if (p.status !== 'pending') return null;
+    if (p.status !== 'pending' || p.agent === ctx.agent.name) return null;
     p.reviews[gate] = {
       verdict: o.verdict as 'PASS' | 'FAIL', notes: (o.notes as string).trim(),
       ...(gate === 'security' ? { roleSqlReviewed: o.role_sql_reviewed as boolean } : {}),
