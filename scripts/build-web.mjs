@@ -166,10 +166,11 @@ function assertPrecacheFiles() {
   if (!existsSync(join(PUBLIC, 'sw.js'))) fail('public/sw.js is missing. The service worker is required (pwa skill).');
 }
 
-// Writes only when the content changes. In watch mode, esbuild watches these files as inputs,
-// so an unconditional rewrite would trigger another rebuild, forever.
-function writeIfChanged(file, content) {
-  if (existsSync(file) && readFileSync(file, 'utf8') === content) return;
+// Non-watch builds always rewrite every generated file, so a second build run overwrites anything
+// a test changed (gate, F36). Watch builds write only on change: esbuild watches these files as
+// inputs, so an unconditional rewrite would trigger another rebuild, forever.
+function writeGenerated(file, content) {
+  if (WATCH && existsSync(file) && readFileSync(file, 'utf8') === content) return;
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, content);
 }
@@ -183,7 +184,7 @@ function writeConfig(origin, key, id) {
     `export const BUILD_ID = ${JSON.stringify(id)};`,
     '',
   ].join('\n');
-  writeIfChanged(join(PUBLIC, 'js', 'config.js'), config);
+  writeGenerated(join(PUBLIC, 'js', 'config.js'), config);
 }
 
 // Needs the bundle's file list (precache) and writes after each build: sw-manifest.js and _headers.
@@ -195,7 +196,7 @@ function writeOutputs(origin, id, distUrls) {
     `self.CC_PRECACHE = ${JSON.stringify(precache, null, 2)};`,
     '',
   ].join('\n');
-  writeIfChanged(join(PUBLIC, 'sw-manifest.js'), swManifest);
+  writeGenerated(join(PUBLIC, 'sw-manifest.js'), swManifest);
 
   // Static headers apply only to files Netlify serves itself. Functions set their own (spec §6).
   // sw.js has its Cache-Control in netlify.toml; keep the two files disjoint.
@@ -233,7 +234,7 @@ function writeOutputs(origin, id, distUrls) {
     '  Content-Type: application/manifest+json',
     '',
   ].join('\n');
-  writeIfChanged(join(PUBLIC, '_headers'), headers);
+  writeGenerated(join(PUBLIC, '_headers'), headers);
 }
 
 // Distribution URLs of the bundle outputs (for the precache list), relative to public/.

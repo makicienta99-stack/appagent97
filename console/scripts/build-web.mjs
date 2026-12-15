@@ -143,10 +143,11 @@ function assertShell() {
   }
 }
 
-// Writes only when the content changes. In watch mode, esbuild watches these files as inputs,
-// so an unconditional rewrite would trigger another rebuild, forever.
-function writeIfChanged(file, content) {
-  if (existsSync(file) && readFileSync(file, 'utf8') === content) return;
+// Non-watch builds always rewrite every generated file, so a second build run overwrites anything
+// a test changed (gate, F36). Watch builds write only on change: esbuild watches these files as
+// inputs, so an unconditional rewrite would trigger another rebuild, forever.
+function writeGenerated(file, content) {
+  if (WATCH && existsSync(file) && readFileSync(file, 'utf8') === content) return;
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, content);
 }
@@ -160,7 +161,7 @@ function writeConfig(origin, key, id) {
     `export const BUILD_ID = ${JSON.stringify(id)};`,
     '',
   ].join('\n');
-  writeIfChanged(join(PUBLIC, 'js', 'config.js'), config);
+  writeGenerated(join(PUBLIC, 'js', 'config.js'), config);
 }
 
 // Static headers apply only to files Netlify serves itself. Every console Function sets its own
@@ -190,7 +191,7 @@ function writeHeaders(origin) {
     '  Cache-Control: no-store',
     '',
   ].join('\n');
-  writeIfChanged(join(PUBLIC, '_headers'), headers);
+  writeGenerated(join(PUBLIC, '_headers'), headers);
 }
 
 // Scan everything under public/ for secret shapes and for the actual values of secret env vars.

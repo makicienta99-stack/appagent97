@@ -204,7 +204,11 @@ begin
   if not exists (select 1 from public.services s where s.id = p_service_id and s.bookable) then
     raise exception 'invalid_input' using errcode = 'P0001';
   end if;
-  if (select count(*) from public.bookings b where b.customer_id = v_uid and b.status = 'requested') >= 10 then
+  -- Caps: 10 open requests and 30 creations per rolling day per customer. The advisory lock serialises one
+  -- customer's concurrent calls so the counts cannot be raced (F42); it is released at the end of the transaction.
+  perform pg_advisory_xact_lock(hashtext(v_uid::text));
+  if (select count(*) from public.bookings b where b.customer_id = v_uid and b.status = 'requested') >= 10
+     or (select count(*) from public.bookings b where b.customer_id = v_uid and b.created_at > now() - interval '1 day') >= 30 then
     raise exception 'rate_limited' using errcode = 'P0001';
   end if;
 
@@ -340,6 +344,12 @@ begin
     raise exception 'invalid_transition' using errcode = 'P0001';
   end if;
 
+  -- A cleaner who is not approved (suspended, pending re-review) cannot accept or complete work (F41).
+  if p_to in ('accepted', 'completed') and v_is_cleaner
+     and not exists (select 1 from public.cleaner_profiles c where c.id = b.cleaner_id and c.status = 'approved') then
+    raise exception 'not_allowed' using errcode = 'P0001';
+  end if;
+
   if p_to = 'accepted' then
     if not v_is_cleaner then raise exception 'not_allowed' using errcode = 'P0001'; end if;
     if b.status <> 'requested' or now() >= b.reply_by then
@@ -447,6 +457,28 @@ begin
 end $$;
 revoke all on function public.submit_cleaner_profile() from public, anon, authenticated;
 grant execute on function public.submit_cleaner_profile() to authenticated;
+
+-- ---------------------------------------------------------------------------------------------
+-- F39: an approved cleaner who edits their public name, bio or languages goes back to review.
+-- Runs as the caller (not security definer), so it only fires for client edits; the admin RPCs and the
+-- leader's SQL editor run as other roles and are not affected. The profile drops off public search
+-- (the public policy needs status = 'approved') until an admin approves it again.
+-- ---------------------------------------------------------------------------------------------
+create or replace function private.cleaner_profile_rereview() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if current_user in ('anon', 'authenticated') and old.status = 'approved'
+     and (new.display_name is distinct from old.display_name
+          or new.bio is distinct from old.bio
+          or new.languages is distinct from old.languages) then
+    new.status := 'pending_review';
+    new.submitted_at := now();
+  end if;
+  return new;
+end $$;
+revoke all on function private.cleaner_profile_rereview() from public, anon, authenticated;
+create trigger cleaner_profiles_rereview before update on public.cleaner_profiles
+  for each row execute function private.cleaner_profile_rereview();
 
 -- ---------------------------------------------------------------------------------------------
 -- Expiry job. pg_cron may not be enabled yet (Free plan: the leader enables it in the dashboard).
