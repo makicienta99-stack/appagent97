@@ -7,7 +7,7 @@ import { fail, json, onlyKeys } from './http.mts';
 import type { GateOk } from './auth.mts';
 import { BATCH_MAX_FILES, validateProposal } from './allowlist.mts';
 import { getProposal, updateProposal, isExpired, reviewState, ID_RE, type Proposal } from './proposals.mts';
-import { lockStatus, recordTotpFailure, clearTotpFailures } from './limits.mts';
+import { lockStatus, recordTotpFailure, claimTotpCode, clearTotpFailures } from './limits.mts';
 import { verifyTotp, CODE_RE } from './totp.mts';
 import { touchesCustomerBuild, getDeployCount, incrementDeployCount, checkDeployGate, deploySummary } from './deploys.mts';
 import { githubConfig, getHead, getBlobShas, commitAtomic, commitUrl, GitHubError } from './github.mts';
@@ -54,6 +54,14 @@ export async function approveBatch(gate: GateOk, raw: Record<string, unknown>, i
   const url = env('SUPABASE_URL');
   const key = env('SUPABASE_PUBLISHABLE_KEY');
   if (!gh || !url || !key) return refuse(503, 'not_configured');
+  // Vera G1 F43: each code works once. It is claimed atomically BEFORE verification, so two parallel Approves with
+  // the same code cannot both pass. A reused code is refused without asking Supabase and without a lockout count.
+  let claim: 'ok' | 'reused';
+  try { claim = await claimTotpCode(gate.userId, body.totpCode); } catch { return refuse(503, 'unavailable'); }
+  if (claim === 'reused') {
+    await audit({ action: 'totp_reused', ...who, status: 403 });
+    return refuse(403, 'code_reused');
+  }
   const totp = await verifyTotp({ url, key, jwt: gate.jwt, factors: gate.factors, code: body.totpCode, fetch: deps.fetch });
   if (totp === 'wrong') {
     const f = await recordTotpFailure(gate.userId);

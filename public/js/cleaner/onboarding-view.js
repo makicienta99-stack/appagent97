@@ -149,6 +149,12 @@ export async function renderOnboarding(root, { profile, flags }) {
       if (!Number.isInteger(yrs) || yrs < 0 || yrs > 60) { years.setAttribute('aria-invalid', 'true'); years.focus(); return ['error.generic.body']; }
       const languages = boxes.filter((b) => b.checked).map((b) => b.value);
       const row = { display_name: n, bio: bio.value.trim(), years_experience: yrs, languages };
+      // An approved profile goes back to review (DB trigger) when these fields change: confirm first.
+      const changed = n !== state.name || row.bio !== state.bio || [...languages].sort().join() !== [...state.languages].sort().join();
+      if (cleaner && cleaner.status === 'approved' && changed) {
+        const ok = await openSheet({ title: t('cleaner.profile.reapprove.title'), body: t('cleaner.profile.reapprove.body'), confirmKey: 'cleaner.profile.reapprove.confirm', onConfirm: async () => null, trigger: document.activeElement });
+        if (!ok) return ['cleaner.profile.reapprove.cancelled'];
+      }
       const res = state.cleaner
         ? await supabase.from('cleaner_profiles').update(row).eq('id', profile.id).select('id,status').maybeSingle()
         : await supabase.from('cleaner_profiles').insert({ id: profile.id, ...row }).select('id,status').maybeSingle();

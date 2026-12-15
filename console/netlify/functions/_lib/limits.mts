@@ -1,6 +1,6 @@
-import { createHash } from 'node:crypto';
 // Blobs counters: per-user rate limits for endpoints without a platform rule (D-003/D-016),
 // the daily token budget, and the TOTP failure lockout (5 wrong codes -> 15 minutes, D-016 item 5).
+import { createHash } from 'node:crypto';
 import { deps, wasModified, type BlobStore } from './deps.mts';
 import { env, intEnv } from './env.mts';
 import { fail, json } from './http.mts';

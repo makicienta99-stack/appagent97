@@ -97,7 +97,7 @@ export async function renderJob(root, { id = jobIdFromLocation() } = {}) {
         trigger,
         onConfirm: async (reason) => {
           const { error } = await rpc('transition_booking', { p_booking_id: b.id, p_to: to, p_reason: reason || null });
-          if (error) return error.key || 'error.generic.body';
+          if (error) return error.code === 'not_allowed' ? 'cleaner.request.error.notApproved' : (error.key || 'error.generic.body');
           return null;
         },
       });

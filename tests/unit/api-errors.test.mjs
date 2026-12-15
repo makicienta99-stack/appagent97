@@ -102,7 +102,7 @@ describe('rpc(): maps server codes to { code, key }', () => {
         expect(res.error.code).not.toBe('network');
         expect(res.error.key).toBe('error.generic.body');
       });
-    it.each([[{ message: 'JWT expired', status: 401 }, 'sign_in_required'], [{ message: 'forbidden', status: 403 }, 'not_allowed'],
+    it.each([[{ message: 'JWT expired', status: 401 }, 'sign_in_required'], [{ message: 'request is forbidden', status: 403 }, 'not_allowed'],
       [{ message: 'too many', status: 429 }, 'rate_limited'], [{ message: 'no rows', code: 'PGRST116' }, 'not_found']])(
       '%j -> %s', async (error, code) => {
         rpcMock.mockResolvedValue({ data: null, error });
