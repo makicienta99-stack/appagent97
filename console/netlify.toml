@@ -10,9 +10,9 @@
   # D-008 gate: build-agents writes the agent list and the Function prompts, build-web writes config.js,
   # the bundles and the console _headers (strict CSP, no service worker). Then the console tests run.
   # Any failure leaves the current production deploy live.
-  # F36 (Vera G1): same pattern as the customer project. Fails if the tests changed a tracked file or added
-  # an untracked file under public/, then rebuilds so every generated console file is rewritten.
-  command = 'npm run build && npm run test:netlify && git diff --quiet HEAD && test -z "$(git status --porcelain --untracked-files=all -- public :!public/dist :!public/js/config.js :!public/_headers)" && npm run build'
+  # F36 / F36b (Vera G1, re-review): same gate as the customer project, for the console tree. The second build
+  # rewrites the generated console files (build-agents writes netlify/functions/_generated), so those are exempt.
+  command = 'npm run build && npm run test:netlify && git diff --quiet HEAD && test -z "$(git status --porcelain --untracked-files=all --ignored -- . :!node_modules :!public/dist :!public/js/config.js :!public/_headers :!netlify/functions/_generated)" && npm ci --ignore-scripts && npm run build'
   # D-015 guarded ignore (exit 0 skips the build). Builds on the first build (no cached ref) and on a
   # redeploy of the same commit. Only console/ and the agent definitions decide whether the console rebuilds.
   ignore = '[ -n "$CACHED_COMMIT_REF" ] && [ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../.claude/agents/'

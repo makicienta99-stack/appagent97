@@ -50,8 +50,9 @@ describe('browser code (public/js) follows the DOM and CSP rules from docs/07 se
       .filter((f) => /\b(innerHTML|outerHTML|insertAdjacentHTML)\b|document\.write\s*\(/.test(read(f)));
     expect(bad).toEqual([]);
   });
-  it('no eval / new Function', () => {
-    expect(js.filter((f) => /\beval\s*\(|new\s+Function\s*\(/.test(read(f)))).toEqual([]);
+  it('no eval / new Function / constructor.constructor / getBuiltinModule (code-from-string and sandbox-escape routes)', () => {
+    const bad = js.filter((f) => /\beval\s*\(|new\s+Function\s*\(|\bconstructor\s*\.\s*constructor\b|\[\s*['"]constructor['"]\s*\]\s*\[\s*['"]constructor['"]\s*\]|getBuiltinModule/.test(read(f)));
+    expect(bad).toEqual([]);
   });
   it('config.js only ever exports SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY and BUILD_ID (when present)', () => {
     const f = walk('public/js', { filter: (x) => x.endsWith('/config.js') })[0];

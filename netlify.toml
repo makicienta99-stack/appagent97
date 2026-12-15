@@ -9,10 +9,11 @@
   # D-008 gate: build-web writes config.js, sw-manifest.js, dist/ and _headers, and fails on any
   # missing setting or secret-shaped value. test:netlify runs lint and the unit tests. If any step
   # fails, nothing is published and the current production deploy stays live.
-  # F36 (Vera G1): tests run before the second build-web. The gate fails if the tests changed a tracked
-  # file or added an untracked file under public/ (outside the generated files). The second build-web then
-  # rewrites every generated file, so nothing a test wrote survives into the publish directory.
-  command = 'node scripts/build-web.mjs && npm run test:netlify && git diff --quiet HEAD && test -z "$(git status --porcelain --untracked-files=all -- public :!public/dist :!public/js/config.js :!public/_headers :!public/sw-manifest.js)" && node scripts/build-web.mjs'
+  # F36 / F36b (Vera G1, re-review): tests run before the second build-web. The gate fails if the tests changed a
+  # tracked file or left any untracked or ignored file in the project (netlify/, .netlify/, public/ outside the
+  # generated files, node_modules excluded). The gate exempts only the generated files that the second build-web
+  # rewrites. node_modules is then reinstalled from the lockfile with npm ci.
+  command = 'node scripts/build-web.mjs && npm run test:netlify && git diff --quiet HEAD && test -z "$(git status --porcelain --untracked-files=all --ignored -- . :!node_modules :!public/dist :!public/js/config.js :!public/_headers :!public/sw-manifest.js)" && npm ci --ignore-scripts && node scripts/build-web.mjs'
   # D-015 guarded ignore (exit 0 skips the build). Guards: builds on the first build (no cached
   # ref) and on a redeploy of the same commit. Literal string so the inner double quotes need no escaping.
   ignore = '[ -n "$CACHED_COMMIT_REF" ] && [ "$CACHED_COMMIT_REF" != "$COMMIT_REF" ] && git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- public/ netlify/ scripts/ netlify.toml package.json package-lock.json'

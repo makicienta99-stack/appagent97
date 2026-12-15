@@ -33,7 +33,10 @@ export default [
   },
   js.configs.recommended,
   {
+    // Node globals for build scripts, Functions tooling and tests. The browser files are excluded:
+    // browser code must not see process, require or Buffer (F48).
     files: ['**/*.{js,mjs}'],
+    ignores: ['public/js/**', 'public/sw.js', 'public/sw-manifest.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -53,8 +56,28 @@ export default [
     },
   },
   {
+    // Browser code: browser globals only (F48). No process, require or Buffer.
+    files: ['public/js/**/*.js'],
+    languageOptions: {
+      globals: globals.browser,
+    },
+    rules: {
+      // Constructor-chain escapes (F48): x.constructor.constructor and x["constructor"] reach Function().
+      'no-restricted-syntax': ['error',
+        {
+          selector: "MemberExpression[property.name='constructor'][object.property.name='constructor']",
+          message: 'Constructor-chain access is banned in browser code (F48).',
+        },
+        {
+          selector: "MemberExpression[computed=true][property.value='constructor']",
+          message: 'Constructor access through a string key is banned in browser code (F48).',
+        },
+      ],
+    },
+  },
+  {
     // E2E specs run in Node, but their page.evaluate() callbacks run in the browser (document, caches).
-    files: ['public/js/**/*.js', 'tests/e2e/**/*.{js,mjs}'],
+    files: ['tests/e2e/**/*.{js,mjs}'],
     languageOptions: {
       globals: { ...globals.browser, ...globals.node },
     },
