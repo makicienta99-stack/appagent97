@@ -3,6 +3,7 @@
 import { t } from '../lib/i18n.js';
 import { clear, announce } from '../lib/dom.js';
 import { rpc } from '../lib/api.js';
+import { openSheet } from './dialog.js';
 import {
   supabase, node, attr, pageHeading, loadingBlock, errorBlock, linkButton, bgBadge, money, getMyCleaner, dbErrorKey,
 } from './common.js';

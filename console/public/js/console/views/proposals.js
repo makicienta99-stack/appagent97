@@ -35,13 +35,23 @@ function gateBadge(labelKey, state) {
 export function blockReason(p) {
   if (p.status !== 'pending') return t(`console.proposals.status.${p.status === 'committed' ? 'committed' : 'rejected'}`);
   if (p.expired) return t('console.approve.error.expired');
-  if (!p.gate?.ready) return p.gate?.roleSqlNeeded && !p.gate?.roleSqlOk && p.gate.security === 'pass' ? t('console.proposals.flag.sql') : t('console.approve.disabled');
+  if (!p.gate?.ready) return p.gate?.roleSqlNeeded && !p.gate?.roleSqlOk && p.gate.security === 'pass' ? verdictReason(p) : t('console.approve.disabled');
   return null;
+}
+
+/** Which explicit-security-verdict flag applies (D-018 role SQL, F38 migrations, F36 server-API JS). */
+function verdictReason(p) {
+  if (p.flags?.sql?.length || p.flags?.sqlDeleted?.length) return t('console.proposals.flag.sql');
+  if (p.flags?.serverApi?.length) return t('console.proposals.flag.serverapi');
+  if (p.flags?.migrations?.length) return t('console.proposals.flag.migration');
+  return t('console.approve.disabled');
 }
 
 function flagNotes(p) {
   const out = [];
   if (p.flags?.sql?.length || p.flags?.sqlDeleted?.length) out.push(el('p', { class: 'proposal__flag', text: t('console.proposals.flag.sql') }));
+  else if (p.flags?.migrations?.length) out.push(el('p', { class: 'proposal__flag', text: t('console.proposals.flag.migration') }));
+  if (p.flags?.serverApi?.length) out.push(el('p', { class: 'proposal__flag', text: t('console.proposals.flag.serverapi') }));
   if (p.flags?.externalOrigins?.length) out.push(el('p', { class: 'proposal__flag', text: t('console.proposals.flag.origins', { origins: p.flags.externalOrigins.join(', ') }) }));
   return out;
 }
@@ -158,8 +168,9 @@ export async function renderProposal(main, id, { navigate }) {
     el('p', { class: 'msg', text: p.summary }),
     el('div', { class: 'proposal__verdicts' }, gateBadge('console.proposals.gate.security', p.gate?.security), gateBadge('console.proposals.gate.qa', p.gate?.qa)),
     ...flagNotes(p));
-  if (p.flags?.sql?.length) {
-    main.append(el('ul', { class: 'text-3' }, p.flags.sql.slice(0, 30).map((f) => el('li', {}, el('code', { text: `${f.path}:${f.line}` }), ` ${f.text}`))));
+  const flaggedLines = [...(p.flags?.sql ?? []), ...(p.flags?.serverApi ?? [])].slice(0, 40);
+  if (flaggedLines.length) {
+    main.append(el('ul', { class: 'text-3' }, flaggedLines.map((f) => el('li', {}, el('code', { text: `${f.path}:${f.line}` }), ` ${f.text}`))));
   }
   const notes = [['console.proposals.gate.security', p.reviews?.security], ['console.proposals.gate.qa', p.reviews?.qa]].filter(([, rv]) => rv?.notes);
   if (notes.length) {

@@ -172,5 +172,8 @@
   "console.error.unavailable": "The console can't reach a service right now. Try again in a few minutes.",
   "console.proposals.id": "Proposal {id}",
   "console.proposals.flag.origins": "Adds links or scripts from other sites: {origins}",
-  "console.proposals.gate.notes": "Reviewer notes"
+  "console.proposals.gate.notes": "Reviewer notes",
+  "console.proposals.flag.migration": "Flagged: this change includes a database migration. It needs an explicit security verdict.",
+  "console.proposals.flag.serverapi": "Flagged: this JavaScript uses server or Node features, or loads code by a computed name. It needs an explicit security verdict.",
+  "console.approve.error.selfreview": "An agent reviewed its own proposal. Another reviewer must record the verdict."
 }

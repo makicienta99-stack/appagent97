@@ -8,6 +8,8 @@ const APPROVE = {
   locked: 'console.approve.error.locked',
   stale_base: 'console.approve.error.conflict',
   checks_failed: 'console.approve.error.checks',
+  self_review: 'console.approve.error.selfreview',
+  code_reused: 'console.approve.error.code',
   role_sql_verdict_required: 'console.proposals.flag.sql',
   validation_failed: 'console.diff.denied',
   deploy_warning_ack_required: 'console.deploys.warn',
