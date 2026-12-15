@@ -20,9 +20,10 @@ export default async (req: Request, context: Context) => {
   if (!reason) return json(200, { job: jobView(job) });
   try {
     const failed = await updateJob(job.id, (j) => {
-      if (!staleReason(j)) return null; // the background run moved it on in the meantime
+      const why = staleReason(j);
+      if (!why) return null; // the background run moved it on in the meantime
       j.status = 'failed';
-      j.error = staleReason(j) ?? 'timed_out';
+      j.error = why;
       return j;
     });
     if (failed) await audit({ action: 'job_failed', user_id: gate.userId, agent: failed.agent, details: { jobId: failed.id, error: failed.error } });

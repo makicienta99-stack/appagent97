@@ -9,6 +9,7 @@ import jobBg from '../netlify/functions/agent-job-background.mts';
 import jobStatus from '../netlify/functions/job-status.mts';
 import agentsFn from '../netlify/functions/agents.mts';
 import { getJob, putJob } from '../netlify/functions/_lib/jobs.mts';
+import { deps } from '../netlify/functions/_lib/deps.mts';
 import { listProposals } from '../netlify/functions/_lib/proposals.mts';
 
 let w;
@@ -185,13 +186,48 @@ describe('background jobs (docs/04 §6)', () => {
     expect((await listProposals()).length).toBe(1);
   });
 
-  it('expired token at run time -> job marked failed "sign_in_again", no Claude call', async () => {
+  const status = async (jobId) => (await (await jobStatus(req(`/api/job-status?id=${jobId}`, { token: token() }), ctx())).json()).job;
+  const later = (ms) => { const t0 = Date.now(); deps.now = () => t0 + ms; };
+
+  it('a refused token at run time changes nothing (Iris G3 R4: no unauthenticated writes), no Claude call', async () => {
     const jobId = await start();
     const expired = mint(IDS.SUPER, { exp: Math.floor(Date.now() / 1000) - 5 });
     expect((await runBg(jobId, expired)).status).toBe(401);
-    expect((await getJob(jobId)).status).toBe('failed');
-    expect((await getJob(jobId)).error).toBe('sign_in_again');
+    expect((await jobBg(req('/api/agent-job', { method: 'POST', body: { jobId } }), ctx())).status).toBe(401); // no token at all
+    expect((await jobBg(req('/api/agent-job', { token: mint(IDS.CUSTOMER), method: 'POST', body: { jobId } }), ctx())).status).toBe(403);
+    const j = await getJob(jobId);
+    expect(j).toMatchObject({ status: 'queued', attempts: 0 });
+    expect(j.error).toBeUndefined();
     expect(w.claudeRequests.length).toBe(0);
+  });
+
+  it('job-status marks a job still queued after 2 minutes as failed "not_started" (owner only)', async () => {
+    const jobId = await start();
+    expect((await status(jobId)).status).toBe('queued');
+    later(2 * 60 * 1000 + 1000);
+    expect(await status(jobId)).toMatchObject({ status: 'failed', error: 'not_started' });
+    expect([...stores.audit.data.values()].some((x) => x.value.action === 'job_failed')).toBe(true);
+  });
+
+  it('a late background run after "not_started" does nothing', async () => {
+    const jobId = await start();
+    later(3 * 60 * 1000);
+    await status(jobId);
+    deps.now = () => Date.now();
+    w.claude.push({ blocks: [{ type: 'text', text: 'too late' }] });
+    expect((await (await runBg(jobId)).json()).status).toBe('failed');
+    expect(w.claudeRequests.length).toBe(0);
+  });
+
+  it('job-status marks a running job with no update for 16 minutes as "timed_out"; a fresh one is left alone', async () => {
+    const jobId = await start();
+    const job = await getJob(jobId);
+    job.status = 'running';
+    await putJob(job);
+    later(10 * 60 * 1000);
+    expect((await status(jobId)).status).toBe('running');
+    later(16 * 60 * 1000 + 1000);
+    expect(await status(jobId)).toMatchObject({ status: 'failed', error: 'timed_out' });
   });
 
   it('another user cannot read or run the job', async () => {

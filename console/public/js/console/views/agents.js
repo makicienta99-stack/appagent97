@@ -219,7 +219,7 @@ function buildChat(a, who, navigate) {
             node.classList.remove('msg--streaming');
             sessionStorage.removeItem(jobKey(a.name));
             const status = j.result?.status ?? null;
-            const errorCode = j.status === 'failed' ? (j.error === 'sign_in_again' ? 'sign_in_required' : 'job_failed') : null;
+            const errorCode = j.status === 'failed' ? 'job_failed' : null; // not_started, timed_out, agent errors
             if (!j.partialText) node.remove();
             if (errorCode === 'job_failed') note(t('console.chat.job.failed'), true);
             resolve(finish({ userText, replyText: j.partialText ?? '', proposals, status, errorCode: errorCode === 'job_failed' ? null : errorCode }));
