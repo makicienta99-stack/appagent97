@@ -142,6 +142,8 @@ Merge the release commit(s) to `main`. Both projects build from `main`. Do not i
 4. Turn off Deploy Previews and branch deploys for this project, and do not create a build hook (D-014).
 5. Let the first build run. It is the console production deploy.
 
+**First deploy check.** The first build of each project runs the integrity step in its `build.command` (the `git status` check). If that step fails on the first build, Netlify may have created files under `.netlify/` before the build command ran. Report the exact path to the team, for example `.netlify/<file>`, and stop. Do not add `.netlify/` (including `.netlify/v1`) to the exemption list. That list exists only for the generated files, and an exemption would let anything under `.netlify/` reach the build (F36b, Vera). Re-run the build only after the team decides what to do.
+
 ### Step 4. Check the console
 
 1. Sign in with the `super_admin` account, and enrol two TOTP factors.
