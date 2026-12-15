@@ -86,10 +86,16 @@ export function badImportSpecifier(filePath: string, spec: string): boolean {
 }
 export function importFlags(filePath: string, content: string): SqlFlag[] {
   const found: SqlFlag[] = [];
+  const lines = content.split('\n');
+  const starts: number[] = [];
+  let at = 0;
+  for (const l of lines) { starts.push(at); at += l.length + 1; }
+  let li = 0;
   for (const m of content.matchAll(SPECIFIER)) {
     if (!badImportSpecifier(filePath, m[2])) continue;
-    const line = content.slice(0, m.index).split('\n').length;
-    found.push({ path: filePath, line, text: (content.split('\n')[line - 1] ?? '').trim().slice(0, 200) });
+    while (li + 1 < starts.length && starts[li + 1] <= (m.index ?? 0)) li++;
+    found.push({ path: filePath, line: li + 1, text: lines[li].trim().slice(0, 200) });
+    if (found.length >= 200) break;
   }
   return found;
 }
