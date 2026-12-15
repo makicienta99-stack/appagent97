@@ -690,5 +690,10 @@
   "admin.cleaners.note": "Note to the cleaner",
   "admin.cleaners.note.required": "Write a short note so the cleaner knows what to do next.",
   "admin.cleaners.suspend": "Suspend",
-  "admin.cleaners.suspended": "Profile suspended."
+  "admin.cleaners.suspended": "Profile suspended.",
+  "cleaner.profile.reapprove.title": "Send your profile back for review?",
+  "cleaner.profile.reapprove.body": "Changing your name, bio or languages hides your profile from search. You can't accept or complete jobs until we approve it again.",
+  "cleaner.profile.reapprove.confirm": "Save and send for review",
+  "cleaner.profile.reapprove.cancelled": "Nothing was saved. Your profile stays as it is.",
+  "cleaner.request.error.notApproved": "You can't answer requests while your profile is in review. Check your dashboard for its status."
 }

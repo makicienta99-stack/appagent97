@@ -690,5 +690,10 @@
   "admin.cleaners.note": "Nota para el limpiador",
   "admin.cleaners.note.required": "Escriba una nota breve para que el limpiador sepa qué hacer a continuación.",
   "admin.cleaners.suspend": "Suspender",
-  "admin.cleaners.suspended": "Perfil suspendido."
+  "admin.cleaners.suspended": "Perfil suspendido.",
+  "cleaner.profile.reapprove.title": "¿Enviar su perfil de nuevo a revisión?",
+  "cleaner.profile.reapprove.body": "Si cambia su nombre, su biografía o sus idiomas, su perfil dejará de aparecer en las búsquedas. No podrá aceptar ni completar trabajos hasta que lo aprobemos otra vez.",
+  "cleaner.profile.reapprove.confirm": "Guardar y enviar a revisión",
+  "cleaner.profile.reapprove.cancelled": "No se guardó nada. Su perfil sigue igual.",
+  "cleaner.request.error.notApproved": "No puede responder a solicitudes mientras su perfil está en revisión. Consulte el estado en su panel."
 }
