@@ -5,6 +5,7 @@ import { install, mint, req, ctx, IDS, GOOD_CODE, freshCode, proposalRecord } fr
 import approve from '../netlify/functions/proposal-approve.mts';
 import { saveProposal, getProposal } from '../netlify/functions/_lib/proposals.mts';
 import { incrementDeployCount, getDeployCount } from '../netlify/functions/_lib/deploys.mts';
+import { deps } from '../netlify/functions/_lib/deps.mts';
 
 let w;
 let stores;
@@ -39,7 +40,7 @@ describe('TOTP at every Approve (D-017)', () => {
     expect(await err(res)).toBe('wrong_code');
     expect(gh()).toEqual([]);
     expect((await getProposal(p.id)).status).toBe('pending');
-    expect([...stores.lockouts.data.values()][0].value.fails).toBe(1);
+    expect(stores.lockouts.data.get(`totp/${IDS.SUPER}`).value.fails).toBe(1);
   });
 
   it('5 wrong codes -> 429 locked for 15 minutes; even the right code is refused while locked', async () => {
@@ -221,5 +222,86 @@ describe('deploy limit at approve time (D-007)', () => {
     const ok = await post({ proposalIds: [p.id], totpCode: freshCode() });
     expect(ok.status).toBe(200);
     expect(await getDeployCount()).toBe(20);
+  });
+});
+
+describe('Vera G1 follow-ups', () => {
+  const doc = (n) => [{ path: `docs/g1-${n}.md`, action: 'create', content: `# ${n}\n` }];
+
+  it('F43: a TOTP code works once; the repeat is refused before Supabase and does not count as a failure', async () => {
+    const a = await seed({ id: 'p_abababababab0001' });
+    const b = await seed({ id: 'p_abababababab0002', files: doc('b') });
+    const code = freshCode();
+    expect((await post({ proposalIds: [a.id], totpCode: code })).status).toBe(200);
+    const before = w.totpCalls;
+    const res = await post({ proposalIds: [b.id], totpCode: code });
+    expect(res.status).toBe(403);
+    expect(await err(res)).toBe('code_reused');
+    expect(w.totpCalls).toBe(before); // never reaches Supabase
+    expect((await getProposal(b.id)).status).toBe('pending');
+    expect([...stores.audit.data.values()].some((x) => x.value.action === 'totp_reused')).toBe(true);
+    expect(stores.lockouts.data.get(`totp/${IDS.SUPER}`)?.value.fails ?? 0).toBe(0); // not counted as a wrong code
+    expect((await post({ proposalIds: [b.id], totpCode: freshCode() })).status).toBe(200);
+  });
+
+  it('F43: the code is used up even when the Approve is refused later (no replay after a refusal)', async () => {
+    const done = await seed({ id: 'p_acacacacacac0001', status: 'committed' });
+    const code = freshCode();
+    expect(await err(await post({ proposalIds: [done.id], totpCode: code }))).toBe('not_pending');
+    const p = await seed({ id: 'p_acacacacacac0002', files: doc('c') });
+    expect(await err(await post({ proposalIds: [p.id], totpCode: code }))).toBe('code_reused');
+  });
+
+  it('F43: the same code is accepted again only after the reuse window (3 time steps)', async () => {
+    const a = await seed({ id: 'p_adadadadadad0001' });
+    const b = await seed({ id: 'p_adadadadadad0002', files: doc('d') });
+    const code = freshCode();
+    const t0 = Date.now();
+    const real = deps.now;
+    try {
+      deps.now = () => t0;
+      expect((await post({ proposalIds: [a.id], totpCode: code })).status).toBe(200);
+      deps.now = () => t0 + 60_000;
+      expect(await err(await post({ proposalIds: [b.id], totpCode: code }))).toBe('code_reused');
+      deps.now = () => t0 + 4 * 30_000;
+      expect((await post({ proposalIds: [b.id], totpCode: code })).status).toBe(200);
+    } finally {
+      deps.now = real;
+    }
+  });
+
+  it('F37: a verdict recorded by the proposing agent is refused at Approve', async () => {
+    const p = await seed({ id: 'p_aeaeaeaeaeae0001', agent: 'qa-engineer' });
+    expect(p.reviews.qa.by).toBe('qa-engineer');
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode() }))).toBe('self_review');
+    expect(gh()).toEqual([]);
+    const s = await seed({ id: 'p_aeaeaeaeaeae0002', agent: 'security-expert', files: doc('e') });
+    expect(await err(await post({ proposalIds: [s.id], totpCode: freshCode() }))).toBe('self_review');
+  });
+
+  it('F38: every migration needs the explicit security verdict, even without role keywords', async () => {
+    const mig = { path: 'supabase/migrations/20261215_dyn.sql', action: 'create', content: "do $$ begin execute 'gr' || 'ant all on t to anon'; end $$;\n" };
+    const p = await seed({ id: 'p_afafafafafaf0001', files: [mig] });
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode() }))).toBe('role_sql_verdict_required');
+    p.reviews.security.roleSqlReviewed = true;
+    await stores.proposals.setJSON(`p/${p.id}`, p);
+    expect((await post({ proposalIds: [p.id], totpCode: freshCode() })).status).toBe(200);
+  });
+
+  it('F36: public JS using Node/server APIs needs the explicit security verdict', async () => {
+    const js = { path: 'public/js/pages/g1.js', action: 'create', content: 'const m = await import(name);\n' };
+    const p = await seed({ id: 'p_b0b0b0b0b0b00001', files: [js] });
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode() }))).toBe('role_sql_verdict_required');
+    p.reviews.security.roleSqlReviewed = true;
+    await stores.proposals.setJSON(`p/${p.id}`, p);
+    expect((await post({ proposalIds: [p.id], totpCode: freshCode() })).status).toBe(200);
+  });
+
+  it('F36: a stored proposal under tests/unit is refused at Approve (validation re-run)', async () => {
+    const p = await seed({ id: 'p_b1b1b1b1b1b10001' });
+    p.files = [{ path: 'tests/unit/guard.test.mjs', action: 'update', content: 'x' }];
+    p.base = { 'tests/unit/guard.test.mjs': null };
+    await stores.proposals.setJSON(`p/${p.id}`, p);
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode() }))).toBe('validation_failed');
   });
 });

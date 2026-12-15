@@ -10,7 +10,8 @@ import jobStatus from '../netlify/functions/job-status.mts';
 import agentsFn from '../netlify/functions/agents.mts';
 import { getJob, putJob } from '../netlify/functions/_lib/jobs.mts';
 import { deps } from '../netlify/functions/_lib/deps.mts';
-import { listProposals } from '../netlify/functions/_lib/proposals.mts';
+import { listProposals, saveProposal, getProposal } from '../netlify/functions/_lib/proposals.mts';
+import { proposalRecord } from './helpers/fakes.mjs';
 
 let w;
 let stores;
@@ -95,6 +96,26 @@ describe('agent-chat streaming', () => {
     await events(await chat({ agent: 'security-expert', messages: msgs }));
     const names = w.claudeRequests[0].body.tools.map((t) => t.name).sort();
     expect(names).toEqual(['get_proposal', 'record_review']);
+  });
+
+  it('Vera G1 F37: qa-engineer cannot record a verdict on its own proposal; it can on another agent\'s', async () => {
+    const own = proposalRecord(w, { id: 'p_c0c0c0c0c0c00001', agent: 'qa-engineer', reviews: {} });
+    const other = proposalRecord(w, { id: 'p_c0c0c0c0c0c00002', reviews: {} });
+    await saveProposal(own);
+    await saveProposal(other);
+    const review = (id, tid) => ({ type: 'tool_use', id: tid, name: 'record_review', input: { proposal_id: id, verdict: 'PASS', notes: 'tests pass', role_sql_reviewed: false } });
+    w.claude.push({ blocks: [review(own.id, 'toolu_r1')], stop_reason: 'tool_use' });
+    w.claude.push({ blocks: [review(other.id, 'toolu_r2')], stop_reason: 'tool_use' });
+    w.claude.push({ blocks: [{ type: 'text', text: 'ok' }] });
+    const ev = await events(await chat({ agent: 'qa-engineer', messages: msgs }));
+    const first = w.claudeRequests[1].body.messages.at(-1).content[0];
+    expect(first).toMatchObject({ type: 'tool_result', tool_use_id: 'toolu_r1', is_error: true });
+    expect((await getProposal(own.id)).reviews).toEqual({});
+    expect([...stores.audit.data.values()].some((x) => x.value.action === 'review_refused')).toBe(true);
+    const second = w.claudeRequests[2].body.messages.at(-1).content[0];
+    expect(second.is_error).toBeFalsy();
+    expect((await getProposal(other.id)).reviews.qa).toMatchObject({ verdict: 'PASS', by: 'qa-engineer' });
+    expect(ev.filter((e) => e.event === 'review').map((e) => e.data.proposalId)).toEqual([other.id]);
   });
 
   it('refusal stop_reason -> error event "refusal" and done', async () => {

@@ -1,6 +1,6 @@
 // Pure unit tests: proposal validation (D-005, D-012, D-018, D-019) and D-018 flagging. No network.
 import { describe, it, expect } from 'vitest';
-import { validateProposal, checkPath, isDeniedPath, flagsFor, needsRoleSqlVerdict } from '../netlify/functions/_lib/allowlist.mts';
+import { validateProposal, checkPath, isDeniedPath, flagsFor, needsRoleSqlVerdict, needsSecurityVerdict } from '../netlify/functions/_lib/allowlist.mts';
 
 const one = (path, content = 'x\n', action = 'update') => validateProposal({ summary: 'test', files: [{ path, action, content }] });
 
@@ -13,6 +13,7 @@ describe('deny-list (D-005 / D-012 / D-019)', () => {
     'public/css/console.css', 'public/dist/app.js', 'public/js/config.js', 'public/sw-manifest.js',
     'supabase/tests/profiles_rls.test.sql', 'supabase/tests/roles_x.test.sql', 'supabase/tests/sub/profiles_more.test.sql',
     'supabase/config.toml', 'README.md', 'knowledge/x/docs/a.md',
+    'tests/unit/guard.test.mjs', 'tests/helpers/stubs.mjs', 'Tests/Unit/x.test.mjs', 'tests/other/x.mjs', 'tests/x.test.mjs',
   ];
   for (const p of denied) it(`rejects ${p}`, () => { expect(one(p).ok).toBe(false); });
 
@@ -24,7 +25,7 @@ describe('deny-list (D-005 / D-012 / D-019)', () => {
 
 describe('allow-list', () => {
   const allowed = ['public/index.html', 'public/js/pages/book.js', 'public/css/app.css', 'public/i18n/es.json', 'docs/decisions.md',
-    'supabase/migrations/20261210_bookings.sql', 'supabase/tests/bookings_rls.test.sql', 'tests/unit/price.test.mjs', 'public/img/logo.svg'];
+    'supabase/migrations/20261210_bookings.sql', 'supabase/tests/bookings_rls.test.sql', 'tests/e2e/book.spec.mjs', 'public/img/logo.svg'];
   for (const p of allowed) it(`accepts ${p}`, () => { expect(one(p).ok).toBe(true); });
 });
 
@@ -68,10 +69,20 @@ describe('D-018 role-SQL flagging', () => {
       expect(needsRoleSqlVerdict(v.flags)).toBe(true);
     });
   }
-  it('plain DDL is not flagged', () => {
+  it('F38: plain DDL has no keyword flag, but EVERY migration still needs the security verdict', () => {
     const v = one('supabase/migrations/20261210_x.sql', 'create table bookings (id uuid primary key);\n');
     expect(v.flags.sql.length).toBe(0);
-    expect(needsRoleSqlVerdict(v.flags)).toBe(false);
+    expect(v.flags.migrations).toEqual(['supabase/migrations/20261210_x.sql']);
+    expect(needsRoleSqlVerdict(v.flags)).toBe(true);
+  });
+  it('F38: dynamic SQL that dodges the keywords is still caught (as a migration)', () => {
+    const v = one('supabase/migrations/20261210_y.sql', "do $$ begin execute 'gr' || 'ant all on t to anon'; end $$;\n");
+    expect(v.flags.sql.length).toBe(0);
+    expect(needsSecurityVerdict(v.flags)).toBe(true);
+  });
+  it('a non-role pgTAP test outside migrations needs no verdict', () => {
+    const v = one('supabase/tests/bookings_rls.test.sql', 'select plan(1);\n');
+    expect(needsSecurityVerdict(v.flags)).toBe(false);
   });
   it('deleting a SQL file needs a verdict too', () => {
     const f = flagsFor([{ path: 'supabase/tests/bookings_rls.test.sql', action: 'delete', content: '' }]);
@@ -84,3 +95,27 @@ describe('D-018 role-SQL flagging', () => {
     expect(f.scriptSrc).toEqual(['public/a.html']);
   });
 });
+
+describe('F36: server/Node API use in public JavaScript', () => {
+  const flagged = ["import fs from 'node:fs';", "const cp = require('child_process');", "const x = require ('y');", 'if (process.env.X) {}',
+    'fs.writeFileSync(p, d);', "globalThis['ev' + 'al'](s);", 'globalThis [k]();', 'await import(name);', 'await import(`./${n}.js`);', "await import('./a' + n + '.js');"];
+  for (const line of flagged) {
+    it(`flags: ${line}`, () => {
+      const v = one('public/js/pages/x.js', `// ok\n${line}\n`, 'create');
+      expect(v.ok).toBe(true);
+      expect(v.flags.serverApi).toEqual([{ path: 'public/js/pages/x.js', line: 2, text: line }]);
+      expect(needsSecurityVerdict(v.flags)).toBe(true);
+    });
+  }
+  it('plain browser code and literal dynamic imports are not flagged', () => {
+    const v = one('public/js/pages/x.mjs', "const m = await import('./a.js');\nconst n = await import(\"/js/b.js\");\ndocument.title = 'x';\n", 'create');
+    expect(v.flags.serverApi).toEqual([]);
+    expect(needsSecurityVerdict(v.flags)).toBe(false);
+  });
+  it('only public/**.js and .mjs are scanned (docs that mention require( are fine)', () => {
+    expect(one('docs/a.md', "use require('x') in Node").flags.serverApi).toEqual([]);
+    expect(one('public/a.html', '<p>process.env</p>').flags.serverApi).toEqual([]);
+    expect(one('tests/e2e/a.spec.mjs', "import fs from 'node:fs';").flags.serverApi).toEqual([]);
+  });
+});
+
