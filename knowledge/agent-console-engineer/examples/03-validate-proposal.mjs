@@ -23,7 +23,7 @@ const DENY = [
   [/^public\/dist\//, 'generated bundle (D-019)'],
   [/^public\/js\/config\.js$/, 'generated config (D-019)'],
   [/^public\/sw-manifest\.js$/, 'generated service worker manifest (D-019)'],
-  [/^tests\/(unit|helpers)\//, 'unit tests and helpers run in the Netlify build; the leader commits them (D-008)'],
+  [/^tests\/(unit|helpers)\//, 'runs in the Netlify build (D-005, D-008)'],
   [/^supabase\/tests\/(.*\/)?(profiles|roles)_[^/]*$/, 'role-protecting test (D-018, D-019)'],
 ];
 const SECRET_PATTERNS = [/sb_secret_[A-Za-z0-9_-]{10,}/, /sk-ant-[A-Za-z0-9_-]{10,}/, /github_pat_[A-Za-z0-9_]{20,}/, /sk_(live|test)_[A-Za-z0-9]{10,}/, /whsec_[A-Za-z0-9]{10,}/];
@@ -58,13 +58,32 @@ export function validateProposal(input) {
   return errors;
 }
 
-const NODE_API = /node:|child_process|require\(|process\.|writeFile|globalThis\[|import\(\s*[^'"\s]/;
-/** D-018: SQL that touches roles needs an explicit security verdict; every migration file needs one; public JS using node APIs is flagged. */
-export const needsRoleSqlVerdict = (files) => files.some((f) => {
-  const p = f.path.toLowerCase();
-  return (p.startsWith('supabase/migrations/') && p.endsWith('.sql')) || (p.endsWith('.sql') && (f.action === 'delete' || ROLE_SQL.test(f.content ?? '')));
-});
-export const needsNodeApiVerdict = (files) => files.some((f) => /^public\/.*\.(js|mjs)$/.test(f.path.toLowerCase()) && NODE_API.test(f.content ?? ''));
+export const SERVER_API_JS = /\bnode:|child_process|\brequire\s*\(|\bprocess\.|writeFile|globalThis\s*\[/;
+const ANY_IMPORT_CALL = /\bimport\s*\(/g;
+const LITERAL_IMPORT_CALL = /\bimport\s*\(\s*(['"])[^'"\n`$]*\1\s*\)/g;
+/** True when a line has an import( whose argument is not a plain string literal (also catches import('./a' + n)). */
+export const hasDynamicImport = (line) => (line.match(ANY_IMPORT_CALL)?.length ?? 0) > (line.match(LITERAL_IMPORT_CALL)?.length ?? 0);
+
+/** Mirror of flagsFor in allowlist.mts (reduced): which files need the explicit security verdict. */
+export function flagsFor(files) {
+  const flags = { sql: [], sqlDeleted: [], migrations: [], serverApi: [] };
+  for (const f of files) {
+    const lower = f.path.toLowerCase();
+    if (lower.startsWith('supabase/migrations/')) flags.migrations.push(f.path);
+    if (lower.endsWith('.sql')) {
+      if (f.action === 'delete') flags.sqlDeleted.push(f.path);
+      (f.content ?? '').split('\n').forEach((t, i) => { if (ROLE_SQL.test(t)) flags.sql.push({ path: f.path, line: i + 1 }); });
+    }
+    if (lower.startsWith('public/') && /\.(js|mjs)$/.test(lower)) {
+      (f.content ?? '').split('\n').forEach((t, i) => { if (SERVER_API_JS.test(t) || hasDynamicImport(t)) flags.serverApi.push({ path: f.path, line: i + 1 }); });
+    }
+  }
+  return flags;
+}
+/** D-018 + F36/F38: role SQL, any deleted SQL, ANY migration, or server-API JS under public/ needs an explicit security verdict. */
+export const needsSecurityVerdict = (flags) => flags.sql.length > 0 || flags.sqlDeleted.length > 0 || flags.migrations.length > 0 || flags.serverApi.length > 0;
+export const needsRoleSqlVerdict = (files) => needsSecurityVerdict(flagsFor(files)); // alias kept for old callers
+export const needsNodeApiVerdict = (files) => flagsFor(files).serverApi.length > 0;
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const assert = (await import('node:assert/strict')).default;
@@ -99,7 +118,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   assert.match(bad('tests/helpers/h.js')[0], /denied/);
   assert.deepEqual(bad('tests/e2e/a.spec.js'), []);
   const nodeJs = (c) => needsNodeApiVerdict([{ path: 'public/js/a.js', content: c }]);
-  for (const c of ["import fs from 'node:fs'", "require('x')", "process.env.X", "fs.writeFile(a)", "globalThis['x']", "import(name)"]) assert.equal(nodeJs(c), true, c);
+  for (const c of ["import fs from 'node:fs'", "require('x')", "require (x)", "process.env.X", "fs.writeFile(a)", "globalThis['x']", "globalThis [k]", "import(name)", "import('./a' + n)"]) assert.equal(nodeJs(c), true, c);
+  assert.equal(needsRoleSqlVerdict([{ path: 'supabase/tests/a.test.sql', action: 'delete', content: '' }]), true); // deleted SQL
   assert.equal(nodeJs("const m = await import('./a.js')"), false);
   console.log('example 03: allow/deny-list (D-005/D-012/D-018/D-019), traversal, size and secret checks — passed');
 }
