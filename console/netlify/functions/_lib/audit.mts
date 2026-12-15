@@ -5,8 +5,8 @@ import { deps } from './deps.mts';
 
 export type AuditAction =
   | 'auth_denied' | 'origin_denied' | 'rate_limited'
-  | 'totp_failed' | 'totp_locked'
-  | 'proposal_created' | 'proposal_rejected_by_validator' | 'review_recorded'
+  | 'totp_failed' | 'totp_locked' | 'totp_reused'
+  | 'proposal_created' | 'proposal_rejected_by_validator' | 'review_recorded' | 'review_refused'
   | 'approve_refused' | 'approve_committed' | 'deploy_warning_acknowledged' | 'deploy_override'
   | 'proposal_rejected' | 'job_started' | 'job_failed';
 

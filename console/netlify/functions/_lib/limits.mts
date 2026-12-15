@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // Blobs counters: per-user rate limits for endpoints without a platform rule (D-003/D-016),
 // the daily token budget, and the TOTP failure lockout (5 wrong codes -> 15 minutes, D-016 item 5).
 import { deps, wasModified, type BlobStore } from './deps.mts';
@@ -78,6 +79,32 @@ export async function recordTotpFailure(userId: string): Promise<{ locked: boole
 
 export async function clearTotpFailures(userId: string) {
   await deps.store('lockouts').setJSON(`totp/${userId}`, { fails: 0, lockedUntil: 0 });
+}
+
+// ---- TOTP replay guard (Vera G1 F43) ----
+// A code is valid for ~30 s (plus clock skew), so an accepted code could be replayed inside that window. Each code
+// is CLAIMED atomically (etag) before it is sent to Supabase; a repeat within TOTP_REUSE_WINDOW_STEPS is refused.
+// Several recent claims are kept, so a wrong code can never push an accepted one out of the list.
+export const TOTP_STEP_MS = 30_000;
+export const TOTP_REUSE_WINDOW_STEPS = 3;
+interface TotpClaims { used: { h: string; step: number }[] }
+const codeHash = (userId: string, code: string) => createHash('sha256').update(`cc-console-totp:${userId}:${code}`).digest('hex');
+
+/** 'ok' when this code was not used recently (and is now recorded), else 'reused'. Fails closed on contention. */
+export async function claimTotpCode(userId: string, code: string): Promise<'ok' | 'reused'> {
+  const store = deps.store('lockouts');
+  const k = `totp-used/${userId}`;
+  const h = codeHash(userId, code);
+  for (let i = 0; i < 5; i++) {
+    const step = Math.floor(deps.now() / TOTP_STEP_MS);
+    const cur = await store.getWithMetadata(k, { type: 'json', consistency: 'strong' });
+    const recent = ((cur?.data as TotpClaims | undefined)?.used ?? []).filter((u) => step - u.step < TOTP_REUSE_WINDOW_STEPS);
+    if (recent.some((u) => u.h === h)) return 'reused';
+    const next: TotpClaims = { used: [...recent, { h, step }].slice(-20) };
+    const res = await store.setJSON(k, next, cur ? (cur.etag ? { onlyIfMatch: cur.etag } : {}) : { onlyIfNew: true });
+    if (wasModified(res)) return 'ok';
+  }
+  return 'reused';
 }
 
 export const hasAnthropicKey = () => !!env('ANTHROPIC_API_KEY');
