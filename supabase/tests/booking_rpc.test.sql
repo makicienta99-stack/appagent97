@@ -4,7 +4,7 @@
 -- Run with: supabase test db (pgTAP).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(137);
+select plan(145);
 
 -- Fixtures (inserted as the superuser running the test, like the SQL editor). The auth trigger creates the
 -- profiles; only id and raw_user_meta_data are used so this also runs on a minimal auth stub.
@@ -303,6 +303,50 @@ select lives_ok($$select public.create_booking('a1000000-0000-0000-0000-00000000
   '{"address_line":"100 Test Street","city":"Miami","zip":"33131"}', false, 'Test One', '3055550101', null, 15750)$$, 'c1 makes another booking');
 reset role;
 select is((select status::text from public.bookings where id = 'b0000000-0000-0000-0000-000000000016'), 'expired', 'the booking call expired the stale request lazily');
+
+-- ===== F41: a cleaner who is not approved cannot accept or complete =====
+reset role;
+insert into public.bookings (id, customer_id, cleaner_id, service_id, home_size, zip, service_date, time_window, starts_at, ends_at, reply_by, status,
+                             price_cents, booking_fee_bps, booking_fee_cents, commission_bps, commission_cents, total_cents, cleaner_payout_cents)
+values ('b0000000-0000-0000-0000-000000000018', 'c2000000-0000-0000-0000-000000000002', 'a1000000-0000-0000-0000-000000000001', 'standard', 2, '33131', current_date - 1, 'morning', now() - interval '1 day',
+        now() - interval '1 day' + interval '4 hours', now() - interval '2 days', 'accepted', 15000, 500, 750, 1500, 2250, 15750, 12750);
+update public.cleaner_profiles set status = 'suspended' where id = 'a1000000-0000-0000-0000-000000000001';
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"a1000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}';
+select throws_ok($$select public.transition_booking('b0000000-0000-0000-0000-000000000013', 'accepted')$$, 'P0001', 'not_allowed', 'a suspended cleaner cannot accept a request');
+select throws_ok($$select public.transition_booking('b0000000-0000-0000-0000-000000000018', 'completed')$$, 'P0001', 'not_allowed', 'a suspended cleaner cannot complete a job');
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"c2000000-0000-0000-0000-000000000002","role":"authenticated","aal":"aal1"}';
+select is((select public.transition_booking('b0000000-0000-0000-0000-000000000013', 'canceled')), 'canceled'::public.booking_status, 'the customer can still cancel while the cleaner is suspended');
+reset role;
+update public.cleaner_profiles set status = 'pending_review' where id = 'a1000000-0000-0000-0000-000000000001';
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"a1000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}';
+select throws_ok($$select public.transition_booking('b0000000-0000-0000-0000-000000000018', 'completed')$$, 'P0001', 'not_allowed', 'a cleaner waiting for re-review cannot complete a job');
+reset role;
+update public.cleaner_profiles set status = 'approved' where id = 'a1000000-0000-0000-0000-000000000001';
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"a1000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}';
+select is((select public.transition_booking('b0000000-0000-0000-0000-000000000018', 'completed')), 'completed'::public.booking_status, 'an approved cleaner completes the job');
+
+-- ===== F42: serialised, capped creation =====
+select ok(pg_get_functiondef('public.create_booking(uuid,text,smallint,date,public.time_window,uuid,jsonb,boolean,text,text,text,integer)'::regprocedure) ~ 'pg_advisory_xact_lock',
+          'create_booking takes a per-customer advisory lock before counting');
+reset role;
+insert into auth.users (id, raw_user_meta_data) values ('c5000000-0000-0000-0000-000000000005', '{}');
+update public.profiles set account_type_chosen_at = now() where id = 'c5000000-0000-0000-0000-000000000005';
+insert into public.bookings (customer_id, cleaner_id, service_id, home_size, zip, service_date, time_window, starts_at, ends_at, reply_by, status,
+                             price_cents, booking_fee_bps, booking_fee_cents, commission_bps, commission_cents, total_cents, cleaner_payout_cents)
+select 'c5000000-0000-0000-0000-000000000005', 'a1000000-0000-0000-0000-000000000001', 'standard', 2, '33131', current_date + 200 + g, 'afternoon', now() + make_interval(days => 200 + g), now() + make_interval(days => 200 + g, hours => 4),
+       now() + interval '1 day', 'canceled', 15000, 500, 750, 1500, 2250, 15750, 12750 from generate_series(1, 30) g;
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"c5000000-0000-0000-0000-000000000005","role":"authenticated","aal":"aal1"}';
+select throws_ok($$select public.t_book('a1000000-0000-0000-0000-000000000001', 'standard', public.t_wed() + 42, 'afternoon')$$, 'P0001', 'rate_limited', '30 bookings in a day is the daily cap, even when none is open (rate_limited)');
+reset role;
+update public.bookings set created_at = now() - interval '2 days' where customer_id = 'c5000000-0000-0000-0000-000000000005';
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"c5000000-0000-0000-0000-000000000005","role":"authenticated","aal":"aal1"}';
+select lives_ok($$select public.t_book('a1000000-0000-0000-0000-000000000001', 'standard', public.t_wed() + 42, 'afternoon')$$, 'bookings older than a day do not count toward the daily cap');
 
 -- ===== submit_review =====
 set local role anon;

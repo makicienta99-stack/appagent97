@@ -3,7 +3,7 @@
 -- update and delete each row, including the wrong user trying. Run with: supabase test db (pgTAP).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(108);
+select plan(121);
 
 -- Fixtures (inserted as the superuser running the test, like the SQL editor). The auth trigger creates the
 -- profiles; only id and raw_user_meta_data are used so this also runs on a minimal auth stub.
@@ -187,7 +187,8 @@ select lives_ok($$insert into public.availability_rules values ('a1000000-0000-0
 select throws_ok($$insert into public.availability_rules values ('a2000000-0000-0000-0000-000000000002', 2, 'morning')$$, '42501', null, 'k1 cannot open windows for k2');
 select lives_ok($$insert into public.availability_blocks values ('a1000000-0000-0000-0000-000000000001', current_date + 11)$$, 'k1 can block a day');
 select is((select count(*)::int from public.availability_blocks), 2, 'k1 reads their own blocks');
-select lives_ok($$update public.cleaner_profiles set display_name = 'Test Cleaner One Renamed', bio = 'Hello' where id = 'a1000000-0000-0000-0000-000000000001'$$, 'k1 can edit their profile text');
+select lives_ok($$update public.cleaner_profiles set years_experience = 9 where id = 'a1000000-0000-0000-0000-000000000001'$$, 'k1 can edit non-public fields without re-review');
+select is((select status::text from public.cleaner_profiles where id = 'a1000000-0000-0000-0000-000000000001'), 'approved', 'editing years_experience keeps the cleaner approved');
 select lives_ok($$update public.cleaner_profiles set is_listed = false where id = 'a1000000-0000-0000-0000-000000000001'$$, 'k1 can unlist themselves');
 select lives_ok($$update public.cleaner_profiles set is_listed = true where id = 'a1000000-0000-0000-0000-000000000001'$$, 'k1 can list themselves again');
 select throws_ok($$update public.cleaner_profiles set status = 'approved' where id = 'a1000000-0000-0000-0000-000000000001'$$, '42501', null, 'k1 cannot change status');
@@ -232,6 +233,34 @@ set local role authenticated;
 set local "request.jwt.claims" = '{"sub":"5a000000-0000-0000-0000-0000000005a0","role":"authenticated","aal":"aal2"}';
 select is((select count(*)::int from public.bookings), 0, 'super_admin has no database privileges on bookings');
 select throws_ok($$select * from public.admin_audit$$, '42501', null, 'super_admin cannot read admin_audit');
+
+-- ===== F39: an approved cleaner who edits name, bio or languages goes back to review =====
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"a1000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}';
+select lives_ok($$update public.cleaner_profiles set is_listed = true where id = 'a1000000-0000-0000-0000-000000000001'$$, 'toggling the listing does not trigger re-review');
+select is((select status::text from public.cleaner_profiles where id = 'a1000000-0000-0000-0000-000000000001'), 'approved', 'k1 is still approved after a listing toggle');
+select lives_ok($$update public.cleaner_profiles set bio = 'A new public bio' where id = 'a1000000-0000-0000-0000-000000000001'$$, 'k1 edits their public bio');
+select is((select status::text from public.cleaner_profiles where id = 'a1000000-0000-0000-0000-000000000001'), 'pending_review', 'a bio edit sends an approved cleaner back to pending_review');
+select is((select is_listed from public.cleaner_profiles where id = 'a1000000-0000-0000-0000-000000000001'), true, 'is_listed is unchanged');
+set local role anon;
+set local "request.jwt.claims" = '{}';
+select is((select count(*)::int from public.cleaner_profiles where id = 'a1000000-0000-0000-0000-000000000001'), 0, 'the edited profile drops off public view until re-approved');
+select is((select count(*)::int from public.search_cleaners('33131')), 0, 'and off public search');
+reset role;
+update public.cleaner_profiles set status = 'approved' where id = 'a1000000-0000-0000-0000-000000000001';        -- the admin approves again (superuser here)
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"a1000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}';
+select lives_ok($$update public.cleaner_profiles set display_name = 'Test Cleaner One Renamed' where id = 'a1000000-0000-0000-0000-000000000001'$$, 'k1 renames themselves');
+select is((select status::text from public.cleaner_profiles where id = 'a1000000-0000-0000-0000-000000000001'), 'pending_review', 'a name change also needs re-review');
+reset role;
+update public.cleaner_profiles set status = 'approved' where id = 'a1000000-0000-0000-0000-000000000001';
+set local role authenticated;
+set local "request.jwt.claims" = '{"sub":"a1000000-0000-0000-0000-000000000001","role":"authenticated","aal":"aal1"}';
+select lives_ok($$update public.cleaner_profiles set languages = '{en}' where id = 'a1000000-0000-0000-0000-000000000001'$$, 'k1 changes languages');
+select is((select status::text from public.cleaner_profiles where id = 'a1000000-0000-0000-0000-000000000001'), 'pending_review', 'a language change also needs re-review');
+reset role;
+update public.cleaner_profiles set display_name = 'Edited by the leader' where id = 'a3000000-0000-0000-0000-000000000003';
+select is((select status::text from public.cleaner_profiles where id = 'a3000000-0000-0000-0000-000000000003'), 'approved', 'the leader''s SQL editor (superuser) edits do not trigger re-review');
 
 select * from finish();
 rollback;

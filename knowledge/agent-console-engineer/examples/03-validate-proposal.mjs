@@ -4,7 +4,7 @@
 // Runnable: `node 03-validate-proposal.mjs`
 import path from 'node:path';
 
-const ALLOW = ['public/', 'docs/', 'supabase/migrations/', 'supabase/tests/', 'tests/'];
+const ALLOW = ['public/', 'docs/', 'supabase/migrations/', 'supabase/tests/', 'tests/e2e/'];
 const ALLOWED_EXT = ['.html', '.css', '.js', '.mjs', '.json', '.md', '.svg', '.sql', '.txt']; // text only (UTF-8 content)
 // Checked on the lower-cased path, BEFORE the allow-list.
 const DENY = [
@@ -23,6 +23,7 @@ const DENY = [
   [/^public\/dist\//, 'generated bundle (D-019)'],
   [/^public\/js\/config\.js$/, 'generated config (D-019)'],
   [/^public\/sw-manifest\.js$/, 'generated service worker manifest (D-019)'],
+  [/^tests\/(unit|helpers)\//, 'unit tests and helpers run in the Netlify build; the leader commits them (D-008)'],
   [/^supabase\/tests\/(.*\/)?(profiles|roles)_[^/]*$/, 'role-protecting test (D-018, D-019)'],
 ];
 const SECRET_PATTERNS = [/sb_secret_[A-Za-z0-9_-]{10,}/, /sk-ant-[A-Za-z0-9_-]{10,}/, /github_pat_[A-Za-z0-9_]{20,}/, /sk_(live|test)_[A-Za-z0-9]{10,}/, /whsec_[A-Za-z0-9]{10,}/];
@@ -57,8 +58,13 @@ export function validateProposal(input) {
   return errors;
 }
 
-/** D-018: SQL that touches roles needs an explicit security verdict before Approve. */
-export const needsRoleSqlVerdict = (files) => files.some((f) => f.path.toLowerCase().endsWith('.sql') && (f.action === 'delete' || ROLE_SQL.test(f.content ?? '')));
+const NODE_API = /node:|child_process|require\(|process\.|writeFile|globalThis\[|import\(\s*[^'"\s]/;
+/** D-018: SQL that touches roles needs an explicit security verdict; every migration file needs one; public JS using node APIs is flagged. */
+export const needsRoleSqlVerdict = (files) => files.some((f) => {
+  const p = f.path.toLowerCase();
+  return (p.startsWith('supabase/migrations/') && p.endsWith('.sql')) || (p.endsWith('.sql') && (f.action === 'delete' || ROLE_SQL.test(f.content ?? '')));
+});
+export const needsNodeApiVerdict = (files) => files.some((f) => /^public\/.*\.(js|mjs)$/.test(f.path.toLowerCase()) && NODE_API.test(f.content ?? ''));
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const assert = (await import('node:assert/strict')).default;
@@ -87,6 +93,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   assert.match(bad('public/a.js', 'x'.repeat(MAX_FILE_BYTES + 1))[0], /too large/);
   assert.deepEqual(validateProposal({ files: [] }), ['malformed proposal']);
   assert.equal(needsRoleSqlVerdict([{ path: 'supabase/migrations/1.sql', action: 'create', content: 'create policy p on t;' }]), true);
-  assert.equal(needsRoleSqlVerdict([{ path: 'supabase/migrations/1.sql', action: 'create', content: 'select 1;' }]), false);
+  assert.equal(needsRoleSqlVerdict([{ path: 'supabase/migrations/1.sql', action: 'create', content: 'select 1;' }]), true); // every migration
+  assert.equal(needsRoleSqlVerdict([{ path: 'supabase/tests/a.test.sql', action: 'create', content: 'select 1;' }]), false);
+  assert.match(bad('tests/unit/a.test.js')[0], /denied/);
+  assert.match(bad('tests/helpers/h.js')[0], /denied/);
+  assert.deepEqual(bad('tests/e2e/a.spec.js'), []);
+  const nodeJs = (c) => needsNodeApiVerdict([{ path: 'public/js/a.js', content: c }]);
+  for (const c of ["import fs from 'node:fs'", "require('x')", "process.env.X", "fs.writeFile(a)", "globalThis['x']", "import(name)"]) assert.equal(nodeJs(c), true, c);
+  assert.equal(nodeJs("const m = await import('./a.js')"), false);
   console.log('example 03: allow/deny-list (D-005/D-012/D-018/D-019), traversal, size and secret checks — passed');
 }

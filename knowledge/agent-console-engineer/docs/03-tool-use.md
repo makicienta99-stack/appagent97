@@ -13,10 +13,11 @@ Sources:
 - Model-supplied paths are untrusted output: resolve and confine them before use.
 
 ## CleanConnect: propose-only
-The console agent never writes files. Its only side-effecting tool is `propose_change`, whose result is stored as a **proposal** for the leader to approve. The server validates every path (at creation and again at Approve) against the allow-list (`public/`, `docs/`, `supabase/migrations/`, `supabase/tests/`, `tests/`; text extensions only) and a deny-list that always wins:
+The console agent never writes files. Its only side-effecting tool is `propose_change`, whose result is stored as a **proposal** for the leader to approve. The server validates every path (at creation and again at Approve) against the allow-list (`public/`, `docs/`, `supabase/migrations/`, `supabase/tests/`, `tests/e2e/`; text extensions only) and a deny-list that always wins:
 - `console/**` (D-012); `netlify/**` and `netlify.toml`, `scripts/**`, `package.json` and lockfiles, any dotfile or dot-directory (`.claude`, `.github`, `.env*`) (D-005).
 - Console UI and security files: `public/console.html`, `public/js/console*.js`, `public/css/console*.css`, `public/sw.js`, `public/_headers`, `public/_redirects` (D-005).
 - Generated files: `public/dist/**`, `public/js/config.js`, `public/sw-manifest.js` (D-019).
+- `tests/unit/**` and `tests/helpers/**` (they run inside the Netlify build; the leader commits them, agents keep `tests/e2e/**`).
 - Role-protecting tests: `supabase/tests/**/(profiles|roles)_*` (D-018, D-019).
 
-Caps: 10 files, 100 KB per file, 200 KB per proposal; one Approve batch holds at most 20 files (D-010). SQL touching roles, grants, policies or `profiles` is flagged and needs an explicit security verdict (D-018). Source of truth: `console/netlify/functions/_lib/allowlist.mts`; runnable mirror: `../examples/03-validate-proposal.mjs`. If they differ, the code wins; tell `agent-builder`.
+Caps: 10 files, 100 KB per file, 200 KB per proposal; one Approve batch holds at most 20 files (D-010). Every `supabase/migrations/**` file needs an explicit security verdict, and SQL touching roles, grants, policies or `profiles` is flagged too (D-018). `public/**` JS using node APIs (`node:`, `child_process`, `require(`, `process.`, `writeFile`, `globalThis[`, non-literal `import()`) is flagged for a security verdict. Source of truth: `console/netlify/functions/_lib/allowlist.mts`; runnable mirror: `../examples/03-validate-proposal.mjs`. If they differ, the code wins; tell `agent-builder`.
