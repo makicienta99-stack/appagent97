@@ -49,14 +49,49 @@ export const SECRET_PATTERNS: RegExp[] = [
 // D-018: SQL that touches roles is flagged (substring, case-insensitive; over-flagging is intended).
 export const ROLE_SQL = /profiles|role|user_role|auth\.users|security\s+definer|grant|revoke|alter\s+default\s+privileges|polic(y|ies)|row\s+level\s+security/i;
 
-// Vera G1 F36: public/** JavaScript that reaches for server/Node APIs, or loads code by a computed name, needs the
-// explicit security verdict (like D-018 role SQL). Browser code never needs these.
-export const SERVER_API_JS = /\bnode:|child_process|\brequire\s*\(|\bprocess\.|writeFile|globalThis\s*\[/;
+// Vera G1 F36 + F48: public/** JavaScript is imported by the leader's unit tests, which run in Node inside the
+// Netlify build. A line that can reach Node/server APIs, or build code at run time, needs the explicit security
+// verdict (like D-018 role SQL). This is a tripwire for review, not a sandbox: over-flagging is intended.
+// `Function` and `global` skip English use in comments ("every Function returns ..."): followed by a space and a word.
+export const SERVER_API_JS =
+  /\bnode:|child_process|\brequire\s*\(|\bprocess\b|\bBuffer\b|getBuiltinModule|writeFile|\bglobalThis\b|\bglobal\b(?!\s+[A-Za-z])|constructor\s*\.\s*constructor|\[\s*['"`]constructor['"`]\s*\]|\bimport\.meta\b|\beval\b|\bFunction\b(?!\s+[A-Za-z])|prepareStackTrace/;
+// Any use of the word `constructor` reaches the Function constructor ([].constructor.constructor, split across
+// statements, destructured { constructor }), so it is flagged too, except a class constructor definition line.
+const CONSTRUCTOR_WORD = /\bconstructor\b/;
+const CLASS_CONSTRUCTOR_DEF = /^\s*constructor\s*\([^()]*\)\s*\{?\s*\}?\s*$/;
+export const usesConstructor = (line: string) => CONSTRUCTOR_WORD.test(line) && !CLASS_CONSTRUCTOR_DEF.test(line);
 const ANY_IMPORT_CALL = /\bimport\s*\(/g;
 const LITERAL_IMPORT_CALL = /\bimport\s*\(\s*(['"])[^'"\n`$]*\1\s*\)/g;
 /** True when a line has an import( whose argument is not a plain string literal. */
 export function hasDynamicImport(line: string) {
   return (line.match(ANY_IMPORT_CALL)?.length ?? 0) > (line.match(LITERAL_IMPORT_CALL)?.length ?? 0);
+}
+/** True when a public/** JS line needs the explicit security verdict (per-line checks). */
+export const serverApiLine = (line: string) => SERVER_API_JS.test(line) || usesConstructor(line) || hasDynamicImport(line);
+
+// Vera G1 F48: module specifiers. A bare 'fs', a data:/https:/file: URL, an absolute path or a relative path that
+// leaves public/ (e.g. into node_modules) loads Node code without any of the words above. Allowed: relative paths
+// that stay inside public/, and the one bundled package the customer site uses. Scanned over the whole file, so a
+// specifier on its own line (multi-line import) is still caught.
+export const ALLOWED_BARE_IMPORTS = ['@supabase/supabase-js'];
+const SPECIFIER = /\b(?:from|import)\s*\(?\s*(['"`])([^'"`\n]*)\1/g;
+export function badImportSpecifier(filePath: string, spec: string): boolean {
+  if (ALLOWED_BARE_IMPORTS.includes(spec)) return false;
+  if (!/^\.{1,2}\//.test(spec) || /node_modules|\\|%|\?|#/i.test(spec)) return true;
+  const out: string[] = filePath.split('/').slice(0, -1);
+  for (const seg of spec.split('/')) {
+    if (seg === '..') { if (!out.length) return true; out.pop(); } else if (seg !== '.' && seg !== '') out.push(seg);
+  }
+  return out[0] !== 'public' || out.length < 2;
+}
+export function importFlags(filePath: string, content: string): SqlFlag[] {
+  const found: SqlFlag[] = [];
+  for (const m of content.matchAll(SPECIFIER)) {
+    if (!badImportSpecifier(filePath, m[2])) continue;
+    const line = content.slice(0, m.index).split('\n').length;
+    found.push({ path: filePath, line, text: (content.split('\n')[line - 1] ?? '').trim().slice(0, 200) });
+  }
+  return found;
 }
 
 export type Action = 'create' | 'update' | 'delete';
@@ -115,9 +150,12 @@ export function flagsFor(files: ProposalFile[]): Flags {
       });
     }
     if (lower.startsWith('public/') && /\.m?js$/.test(lower)) {
+      const seen = new Set<number>();
       f.content.split('\n').forEach((text, i) => {
-        if (SERVER_API_JS.test(text) || hasDynamicImport(text)) flags.serverApi!.push({ path: f.path, line: i + 1, text: text.trim().slice(0, 200) });
+        if (serverApiLine(text)) { seen.add(i + 1); flags.serverApi!.push({ path: f.path, line: i + 1, text: text.trim().slice(0, 200) }); }
       });
+      for (const x of importFlags(f.path, f.content)) if (!seen.has(x.line)) { seen.add(x.line); flags.serverApi!.push(x); }
+      flags.serverApi!.sort((a, b) => (a.path === b.path ? a.line - b.line : a.path < b.path ? -1 : 1));
     }
     if (/\.(m?js|html|css|svg)$/.test(lower)) {
       for (const m of f.content.matchAll(/https?:\/\/[A-Za-z0-9.-]+(?::\d+)?/g)) origins.add(m[0].toLowerCase());

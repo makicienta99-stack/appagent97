@@ -1,4 +1,4 @@
-// Dev script (not loaded by the app): node public/icons/generate-icons.mjs
+// Dev script (not published): node scripts/generate-icons.mjs
 // Writes icon-192, icon-512, maskable-512 and apple-touch-icon-180 PNGs using only node built-ins (zlib). Brand color #0E7C86.
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
@@ -35,7 +35,7 @@ function render(size, { rounded, scale }) {
   }
   return png(size, size, buf);
 }
-const dir = dirname(fileURLToPath(import.meta.url));
+const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'icons');
 writeFileSync(join(dir, 'icon-192.png'), render(192, { rounded: true, scale: 1 }));
 writeFileSync(join(dir, 'icon-512.png'), render(512, { rounded: true, scale: 1 }));
 writeFileSync(join(dir, 'maskable-512.png'), render(512, { rounded: false, scale: 0.72 })); // content inside the 80% safe zone
