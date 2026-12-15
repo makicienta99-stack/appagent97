@@ -35,6 +35,10 @@ export const IDS = {
   FACTOR: 'dddddddd-0000-4000-8000-000000000004',
 };
 export const GOOD_CODE = '123456';
+/** The fake authenticator accepts any code starting with 1 (codes starting with 0 are wrong). Each call to
+ * freshCode() returns a new valid code, since the console refuses a reused code (Vera G1 F43). */
+let codeN = 0;
+export const freshCode = () => `1${String(++codeN % 100000).padStart(5, '0')}`;
 
 const b64u = (b) => Buffer.from(b).toString('base64url');
 const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -100,7 +104,7 @@ export function createWorld() {
         if (m[1] !== IDS.FACTOR) return Response.json({ code: 'mfa_factor_not_found' }, { status: 404 });
         if (m[2] === 'challenge') return Response.json({ id: 'chal-1', type: 'totp', expires_at: 0 });
         const b = JSON.parse(bodyText);
-        return b.code === GOOD_CODE ? Response.json({ access_token: 'new-session-not-used' }) : Response.json({ code: 'mfa_verification_failed' }, { status: 422 });
+        return /^1\d{5}$/.test(b.code) ? Response.json({ access_token: 'new-session-not-used' }) : Response.json({ code: 'mfa_verification_failed' }, { status: 422 });
       }
       return new Response('unexpected supabase path', { status: 500 });
     }

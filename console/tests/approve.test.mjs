@@ -1,7 +1,7 @@
 // STUBBED HTTP: fake Supabase (guard + MFA challenge/verify) and fake GitHub REST behind deps.fetch; Blobs in memory.
 // Proves D-002/D-006/D-007/D-010/D-017/D-018 rules of POST /api/proposal-approve. Not a live API test.
 import { describe, it, expect, beforeEach } from 'vitest';
-import { install, mint, req, ctx, IDS, GOOD_CODE, proposalRecord } from './helpers/fakes.mjs';
+import { install, mint, req, ctx, IDS, GOOD_CODE, freshCode, proposalRecord } from './helpers/fakes.mjs';
 import approve from '../netlify/functions/proposal-approve.mts';
 import { saveProposal, getProposal } from '../netlify/functions/_lib/proposals.mts';
 import { incrementDeployCount, getDeployCount } from '../netlify/functions/_lib/deploys.mts';
@@ -45,7 +45,7 @@ describe('TOTP at every Approve (D-017)', () => {
   it('5 wrong codes -> 429 locked for 15 minutes; even the right code is refused while locked', async () => {
     const p = await seed();
     const codes = [];
-    for (let i = 0; i < 5; i++) codes.push((await post({ proposalIds: [p.id], totpCode: '000000' })).status);
+    for (let i = 0; i < 5; i++) codes.push((await post({ proposalIds: [p.id], totpCode: `00000${i}` })).status);
     expect(codes).toEqual([403, 403, 403, 403, 429]);
     const before = w.totpCalls;
     const res = await post({ proposalIds: [p.id], totpCode: GOOD_CODE });
@@ -69,7 +69,7 @@ describe('TOTP at every Approve (D-017)', () => {
 describe('atomic commit (D-002, Git Data API)', () => {
   it('request sequence: ref -> commit -> contents (base check) -> trees -> commits -> PATCH force:false', async () => {
     const p = await seed();
-    const res = await post({ proposalIds: [p.id], totpCode: GOOD_CODE });
+    const res = await post({ proposalIds: [p.id], totpCode: freshCode() });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.commitSha).toBe(w.gh.newCommit);
@@ -99,7 +99,7 @@ describe('atomic commit (D-002, Git Data API)', () => {
   it('non-fast-forward (422) on the ref update -> 409 stale_base, proposal stays pending, counter unchanged', async () => {
     const p = await seed();
     w.gh.patchStatus = 422;
-    const res = await post({ proposalIds: [p.id], totpCode: GOOD_CODE });
+    const res = await post({ proposalIds: [p.id], totpCode: freshCode() });
     expect(res.status).toBe(409);
     expect(await err(res)).toBe('stale_base');
     expect((await getProposal(p.id)).status).toBe('pending');
@@ -109,7 +109,7 @@ describe('atomic commit (D-002, Git Data API)', () => {
   it('main changed the file since the proposal -> 409 stale_base before any write', async () => {
     const p = await seed();
     w.gh.files['public/index.html'] = '<h1>someone else</h1>\n';
-    const res = await post({ proposalIds: [p.id], totpCode: GOOD_CODE });
+    const res = await post({ proposalIds: [p.id], totpCode: freshCode() });
     expect(await err(res)).toBe('stale_base');
     expect(gh().some((c) => c.startsWith('POST') || c.startsWith('PATCH'))).toBe(false);
   });
@@ -117,7 +117,7 @@ describe('atomic commit (D-002, Git Data API)', () => {
   it('GitHub error -> 502 commit_failed with a generic body (no upstream text)', async () => {
     const p = await seed();
     w.gh.patchStatus = 500;
-    const res = await post({ proposalIds: [p.id], totpCode: GOOD_CODE });
+    const res = await post({ proposalIds: [p.id], totpCode: freshCode() });
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'commit_failed' });
   });
@@ -127,7 +127,7 @@ describe('batch rules (D-006, D-010, D-018)', () => {
   it('several proposals -> ONE commit with all files', async () => {
     const a = await seed({ id: 'p_aaaaaaaaaaaa0001' });
     const b = await seed({ id: 'p_aaaaaaaaaaaa0002', files: [{ path: 'docs/README.md', action: 'update', content: '# Docs v2\n' }] });
-    const res = await post({ proposalIds: [a.id, b.id], totpCode: GOOD_CODE });
+    const res = await post({ proposalIds: [a.id, b.id], totpCode: freshCode() });
     expect(res.status).toBe(200);
     expect(gh().filter((c) => c === 'POST /git/commits').length).toBe(1);
     const tree = JSON.parse(w.calls.find((c) => c.path.endsWith('/git/trees')).body);
@@ -137,7 +137,7 @@ describe('batch rules (D-006, D-010, D-018)', () => {
   it('two proposals touching the same file -> 409 same_file', async () => {
     const a = await seed({ id: 'p_aaaaaaaaaaaa0001' });
     const b = await seed({ id: 'p_aaaaaaaaaaaa0002' });
-    expect(await err(await post({ proposalIds: [a.id, b.id], totpCode: GOOD_CODE }))).toBe('same_file');
+    expect(await err(await post({ proposalIds: [a.id, b.id], totpCode: freshCode() }))).toBe('same_file');
   });
 
   it('more than 20 files in a batch -> 409 batch_too_large', async () => {
@@ -146,7 +146,7 @@ describe('batch rules (D-006, D-010, D-018)', () => {
       const files = Array.from({ length: 7 }, (_, k) => ({ path: `docs/b${i}-${k}.md`, action: 'create', content: 'x\n' }));
       ids.push((await seed({ id: `p_bbbbbbbbbbbb000${i}`, files })).id);
     }
-    expect(await err(await post({ proposalIds: ids, totpCode: GOOD_CODE }))).toBe('batch_too_large');
+    expect(await err(await post({ proposalIds: ids, totpCode: freshCode() }))).toBe('batch_too_large');
     expect(gh()).toEqual([]);
   });
 
@@ -154,20 +154,20 @@ describe('batch rules (D-006, D-010, D-018)', () => {
     const missingQa = await seed({ id: 'p_cccccccccccc0001' });
     delete missingQa.reviews.qa;
     await stores.proposals.setJSON(`p/${missingQa.id}`, missingQa);
-    expect(await err(await post({ proposalIds: [missingQa.id], totpCode: GOOD_CODE }))).toBe('checks_failed');
+    expect(await err(await post({ proposalIds: [missingQa.id], totpCode: freshCode() }))).toBe('checks_failed');
     const failed = await seed({ id: 'p_cccccccccccc0002', files: [{ path: 'docs/README.md', action: 'update', content: 'y\n' }] });
     failed.reviews.security.verdict = 'FAIL';
     await stores.proposals.setJSON(`p/${failed.id}`, failed);
-    expect(await err(await post({ proposalIds: [failed.id], totpCode: GOOD_CODE }))).toBe('checks_failed');
+    expect(await err(await post({ proposalIds: [failed.id], totpCode: freshCode() }))).toBe('checks_failed');
   });
 
   it('role SQL (D-018) needs security PASS with role_sql_reviewed, recomputed from content not stored flags', async () => {
     const sql = { path: 'supabase/migrations/20261210_x.sql', action: 'create', content: 'grant select on bookings to anon;\n' };
     const p = await seed({ id: 'p_dddddddddddd0001', files: [sql], flags: { sql: [], sqlDeleted: [], externalOrigins: [], scriptSrc: [] } });
-    expect(await err(await post({ proposalIds: [p.id], totpCode: GOOD_CODE }))).toBe('role_sql_verdict_required');
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode() }))).toBe('role_sql_verdict_required');
     p.reviews.security.roleSqlReviewed = true;
     await stores.proposals.setJSON(`p/${p.id}`, p);
-    const ok = await post({ proposalIds: [p.id], totpCode: GOOD_CODE });
+    const ok = await post({ proposalIds: [p.id], totpCode: freshCode() });
     expect(ok.status).toBe(200);
     expect((await ok.json()).deploys).toBe(false); // migrations do not deploy the customer site
   });
@@ -177,22 +177,22 @@ describe('batch rules (D-006, D-010, D-018)', () => {
     p.files = [{ path: 'netlify.toml', action: 'update', content: 'x' }];
     p.base = { 'netlify.toml': null };
     await stores.proposals.setJSON(`p/${p.id}`, p);
-    expect(await err(await post({ proposalIds: [p.id], totpCode: GOOD_CODE }))).toBe('validation_failed');
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode() }))).toBe('validation_failed');
     expect(gh()).toEqual([]);
   });
 
   it('expired, already committed, unknown -> refused', async () => {
     const old = await seed({ id: 'p_ffffffffffff0001', createdAt: new Date(Date.now() - 25 * 3600e3).toISOString() });
-    expect(await err(await post({ proposalIds: [old.id], totpCode: GOOD_CODE }))).toBe('expired');
+    expect(await err(await post({ proposalIds: [old.id], totpCode: freshCode() }))).toBe('expired');
     const done = await seed({ id: 'p_ffffffffffff0002', status: 'committed' });
-    expect(await err(await post({ proposalIds: [done.id], totpCode: GOOD_CODE }))).toBe('not_pending');
-    expect((await post({ proposalIds: ['p_000000000000dead'], totpCode: GOOD_CODE })).status).toBe(404);
+    expect(await err(await post({ proposalIds: [done.id], totpCode: freshCode() }))).toBe('not_pending');
+    expect((await post({ proposalIds: ['p_000000000000dead'], totpCode: freshCode() })).status).toBe(404);
   });
 
   it('malformed body -> 400 (ids from the body are never trusted beyond their format)', async () => {
-    expect((await post({ proposalIds: ['../../x'], totpCode: GOOD_CODE })).status).toBe(400);
-    expect((await post({ proposalIds: [], totpCode: GOOD_CODE })).status).toBe(400);
-    expect((await post({ proposalIds: ['p_aaaaaaaaaaaa0001'], totpCode: GOOD_CODE, files: [] })).status).toBe(400);
+    expect((await post({ proposalIds: ['../../x'], totpCode: freshCode() })).status).toBe(400);
+    expect((await post({ proposalIds: [], totpCode: freshCode() })).status).toBe(400);
+    expect((await post({ proposalIds: ['p_aaaaaaaaaaaa0001'], totpCode: freshCode(), files: [] })).status).toBe(400);
   });
 });
 
@@ -200,8 +200,8 @@ describe('deploy limit at approve time (D-007)', () => {
   it('14 used: needs acknowledgement, then commits and counts 15', async () => {
     await setDeploys(14);
     const p = await seed();
-    expect(await err(await post({ proposalIds: [p.id], totpCode: GOOD_CODE }))).toBe('deploy_warning_ack_required');
-    const ok = await post({ proposalIds: [p.id], totpCode: GOOD_CODE, acknowledgeWarning: true });
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode() }))).toBe('deploy_warning_ack_required');
+    const ok = await post({ proposalIds: [p.id], totpCode: freshCode(), acknowledgeWarning: true });
     expect(ok.status).toBe(200);
     expect((await ok.json()).deployCount.used).toBe(15);
     expect([...stores.audit.data.values()].some((x) => x.value.action === 'deploy_warning_acknowledged')).toBe(true);
@@ -209,16 +209,16 @@ describe('deploy limit at approve time (D-007)', () => {
   it('20 used: needs the exact phrase (plus TOTP), audited as an override', async () => {
     await setDeploys(20);
     const p = await seed();
-    expect(await err(await post({ proposalIds: [p.id], totpCode: GOOD_CODE, acknowledgeWarning: true }))).toBe('deploy_limit_reached');
-    expect(await err(await post({ proposalIds: [p.id], totpCode: GOOD_CODE, overridePhrase: 'please' }))).toBe('override_phrase_mismatch');
-    const ok = await post({ proposalIds: [p.id], totpCode: GOOD_CODE, overridePhrase: 'DEPLOY OVER LIMIT' });
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode(), acknowledgeWarning: true }))).toBe('deploy_limit_reached');
+    expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode(), overridePhrase: 'please' }))).toBe('override_phrase_mismatch');
+    const ok = await post({ proposalIds: [p.id], totpCode: freshCode(), overridePhrase: 'DEPLOY OVER LIMIT' });
     expect(ok.status).toBe(200);
     expect([...stores.audit.data.values()].some((x) => x.value.action === 'deploy_override')).toBe(true);
   });
   it('20 used but docs-only: commits without override and does not count', async () => {
     await setDeploys(20);
     const p = await seed({ files: [{ path: 'docs/README.md', action: 'update', content: '# v3\n' }] });
-    const ok = await post({ proposalIds: [p.id], totpCode: GOOD_CODE });
+    const ok = await post({ proposalIds: [p.id], totpCode: freshCode() });
     expect(ok.status).toBe(200);
     expect(await getDeployCount()).toBe(20);
   });
