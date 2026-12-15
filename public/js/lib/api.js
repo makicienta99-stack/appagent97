@@ -1,6 +1,6 @@
 // Supabase and Functions access. Server error codes map to i18n keys here (spec section 5). No fee math anywhere in JS.
 import { supabase } from './supabase-client.js';
-import { getAccessToken } from './session.js';
+import { getAccessToken, getSession } from './session.js';
 
 /** Code -> i18n key. `invalid_zip` is `search.error.zip` or `book.error.zip` by context. `mfa_required` redirects instead. */
 export const ERROR_KEYS = {
@@ -36,18 +36,25 @@ export function errorKey(code, context) {
 }
 
 /** Turn a supabase-js / PostgREST error (or a thrown one) into { code, key }. */
-export function mapError(err, context) {
+export function mapError(err, context, { signedIn } = {}) {
   if (!err) return null;
   const msg = String(err.message || err).trim();
   let code = 'unknown';
   if (/^[a-z][a-z0-9_]*$/.test(msg)) code = msg;                                  // raise exception '<code>'
-  else if (/failed to fetch|networkerror|network request|load failed|fetch/i.test(msg) || err.status === 0) code = 'network';
+  else if (/failed to fetch|networkerror|network request|load failed/i.test(msg) || err.status === 0) code = 'network';
   else if (err.code === 'PGRST301' || err.status === 401 || /jwt/i.test(msg)) code = 'sign_in_required';
-  else if (err.code === '42501') code = 'sign_in_required';   // anon calling a signed-in-only RPC
+  else if (err.code === '42501') code = signedIn ? 'not_allowed' : 'sign_in_required'; // no session: ask to sign in; with one: forbidden
   else if (err.status === 403) code = 'not_allowed';
   else if (err.code === 'PGRST116') code = 'not_found';
   else if (err.status === 429) code = 'rate_limited';
   return { code, key: errorKey(code, context) };
+}
+
+/** Like mapError, but checks for a session when Postgres says 42501 (permission denied). */
+async function mapErrorAuth(err, context) {
+  let signedIn = false;
+  if (err && err.code === '42501') { try { signedIn = Boolean(await getSession()); } catch { signedIn = false; } }
+  return mapError(err, context, { signedIn });
 }
 
 function maybeRedirectMfa(e) {
@@ -58,10 +65,10 @@ function maybeRedirectMfa(e) {
 export async function rpc(name, args, { context } = {}) {
   try {
     const { data, error } = await supabase.rpc(name, args || {});
-    if (error) { const e = mapError(error, context); maybeRedirectMfa(e); return { data: null, error: e }; }
+    if (error) { const e = await mapErrorAuth(error, context); maybeRedirectMfa(e); return { data: null, error: e }; }
     return { data, error: null };
   } catch (e) {
-    return { data: null, error: mapError(e, context) };
+    return { data: null, error: await mapErrorAuth(e, context) };
   }
 }
 
@@ -79,10 +86,10 @@ export async function select(table, query = {}) {
     if (query.range) q = q.range(query.range[0], query.range[1]);
     if (query.single) q = q.single(); else if (query.maybeSingle) q = q.maybeSingle();
     const { data, error } = await q;
-    if (error) return { data: null, error: mapError(error) };
+    if (error) return { data: null, error: await mapErrorAuth(error) };
     return { data, error: null };
   } catch (e) {
-    return { data: null, error: mapError(e) };
+    return { data: null, error: await mapErrorAuth(e) };
   }
 }
 
@@ -90,8 +97,8 @@ export async function select(table, query = {}) {
 export async function updateProfile(id, patch) {
   try {
     const { error } = await supabase.from('profiles').update(patch).eq('id', id);
-    return { error: error ? mapError(error) : null };
-  } catch (e) { return { error: mapError(e) }; }
+    return { error: error ? await mapErrorAuth(error) : null };
+  } catch (e) { return { error: await mapErrorAuth(e) }; }
 }
 
 // ---- feature flags (app_flags), read once per page ----

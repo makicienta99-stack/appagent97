@@ -36,6 +36,36 @@ export async function putJob(job: Job) {
   await store().setJSON(`j/${job.id}`, job);
 }
 
+/**
+ * Optimistic read-modify-write (etag + onlyIfMatch), so job-status and the background run never overwrite each
+ * other's status change. `mutate` returns null to leave the job as it is.
+ */
+export async function updateJob(id: string, mutate: (j: Job) => Job | null): Promise<Job | null> {
+  if (!JOB_ID_RE.test(id)) return null;
+  for (let i = 0; i < 5; i++) {
+    const cur = await store().getWithMetadata(`j/${id}`, { type: 'json', consistency: 'strong' });
+    if (!cur?.data) return null;
+    const next = mutate(structuredClone(cur.data as Job));
+    if (!next) return null;
+    next.updatedAt = new Date(deps.now()).toISOString();
+    const res = await store().setJSON(`j/${id}`, next, cur.etag ? { onlyIfMatch: cur.etag } : {});
+    if (wasModified(res)) return next;
+  }
+  throw new Error('job update contention');
+}
+
+/** A job still queued after this long never started (trigger lost, or the forwarded token was refused). */
+export const QUEUED_TIMEOUT_MS = 2 * 60 * 1000;
+/** A running job not updated for this long is dead (background limit 15 min, plus margin). */
+export const RUNNING_STALE_MS = 16 * 60 * 1000;
+
+/** Which stale state a job is in, or null. Used by job-status, which only ever runs for the job's owner. */
+export function staleReason(j: Job, now = deps.now()): 'not_started' | 'timed_out' | null {
+  if (j.status === 'queued' && now - Date.parse(j.createdAt) > QUEUED_TIMEOUT_MS) return 'not_started';
+  if (j.status === 'running' && now - Date.parse(j.updatedAt) > RUNNING_STALE_MS) return 'timed_out';
+  return null;
+}
+
 /** Deterministic proposal id for the n-th proposal of a job, so a Netlify retry never stores a duplicate. */
 export const jobProposalId = (jobId: string, n: number) => `p_${jobId.slice(0, 16)}${n.toString(16).padStart(4, '0')}`;
 

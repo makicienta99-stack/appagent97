@@ -95,27 +95,75 @@ Playwright, axe, pgTAP and Lighthouse run in GitHub Actions on push to `main`, w
 
 ## Deploying: two Netlify projects from one repository
 
-Both projects use the same repository and branch `main`. The customer site and the console are **separate Netlify projects** in the same team. Each has its own environment variables, Blobs and rate-limit rules (D-012). Deploy the **console first**, then the **customer site**, as two separate leader commits after the security and QA gate (D-019).
+Both projects use the same repository and branch `main`. The customer site and the console are **separate Netlify projects** in the same team, each with its own environment variables, Blobs and rate-limit rules (D-012).
+
+**Why this order.** Netlify starts a project's first production build as soon as the project is imported, and D-015 guarantees that first build runs. So importing a project **is** its deploy. Set the environment variables on the import screen, before you click Deploy, and do the migrations before either import. In the wrong order, the first build can run before the database exists, and each extra build costs 15 credits. The release is **two production deploys (30 credits)**: the console first, then the customer site.
 
 Free plan: 300 credits per month. Each production deploy costs 15 credits. Deploy Previews and branch deploys cost 0, but they are **off** for both projects (D-014). See "Credit notes" below.
 
-### Step 1. Create the console project
+### Step 1. Apply the migrations and set the roles (leader only, D-013)
+
+Apply the migrations by hand, in this order, to the production Supabase project. Run `npm run test:db` locally first.
+
+1. `supabase/migrations/20261210120000_profiles_roles.sql` (profiles, roles, helpers)
+2. `supabase/migrations/20261210120100_marketplace_schema.sql` (tables, RLS, reference data)
+3. `supabase/migrations/20261210120200_money_trust.sql` (fees, settings, memberships, background-check tables)
+4. **Before** file 5 (`…120300_marketplace_rpc.sql`): in the Supabase dashboard, enable the `pg_cron` extension (Database → Extensions). The migration schedules the booking-expiry job with it. Lazy expiry in the RPCs still works without it.
+5. `supabase/migrations/20261210120300_marketplace_rpc.sql` (booking RPCs, search, expiry job)
+6. `supabase/migrations/20261210120400_admin_rpc.sql` (admin RPCs and audit)
+
+Then do the Supabase dashboard setup below, and set the initial roles (see "Roles").
+
+**Supabase dashboard (leader, by hand, before any real user signs in).** Replace `<customer-site>` and `<console-site>` with your own Netlify hostnames. Do not commit them.
+
+| Setting | Value |
+|---|---|
+| Site URL | `https://<customer-site>` |
+| Redirect URLs (exact, no wildcards) | `https://<customer-site>/auth/callback` and `https://<console-site>/auth/callback` |
+| Minimum password length | 10 |
+| Email confirmation | On |
+| Secure password change | On (this is where re-authentication belongs) |
+| TOTP multi-factor authentication | On |
+| JWT signing keys | Asymmetric (ES256). `auth.getClaims` needs it. Migrate if the project still uses the legacy shared secret |
+| Google provider | Configured in the dashboard only (Google OAuth client ID and secret). Never in a repository file |
+| Public sign-up | **Closed** until a custom SMTP provider is chosen and recorded in a new decision (D-017). Supabase's built-in email is for testing only |
+
+PKCE and `sb_flow_id`: the client uses `flowType: 'pkce'` and does not enable `experimental.appendPkceFlowIdToRedirects`, so the redirect carries no `sb_flow_id` parameter. The Supabase docs say that parameter is appended only when that option is on. If the option is ever enabled, first confirm on the local stack (`supabase start`) that the redirect allow list accepts the extra query string. This has not been verified against the hosted project.
+
+### Step 2. Merge to main
+
+Merge the release commit(s) to `main`. Both projects build from `main`. Do not import either project before this merge, so the first build runs the release code.
+
+### Step 3. Create the console project (its first build is the console deploy)
 
 1. In Netlify, choose **Add new project → Import an existing project**, and select this repository.
-2. Set **Base directory** to `console`. Netlify reads `console/netlify.toml`, which sets the publish directory (`public`), the build command and the ignore command. Leave the build command and publish directory fields as they are.
-3. Before the first deploy, add the environment variables from the table below to this project. Set the secret ones with **Contains secret values** ticked, **Functions scope only**, and the **Production** context only.
-4. Turn off Deploy Previews and branch deploys for this project. Do not create a build hook.
-5. Do not deploy yet if the leader's migrations are not applied (step 4 of the migration order below).
+2. Set **Base directory** to `console`. Netlify reads `console/netlify.toml`, which sets the publish directory (`public`), the build and test command, and the ignore command. Leave those fields as they are.
+3. **Before you click Deploy**, enter the console environment variables from the table below. Set the secret ones with **Contains secret values** ticked, **Functions** scope only, and the **Production** context only. The Supabase values use the **Builds** and **Functions** scopes.
+4. Turn off Deploy Previews and branch deploys for this project, and do not create a build hook (D-014).
+5. Let the first build run. It is the console production deploy.
 
-### Step 2. Create the customer project
+### Step 4. Check the console
+
+1. Sign in with the `super_admin` account, and enrol two TOTP factors.
+2. Run one chat call, and check that the console CSP does not block the Supabase sign-in.
+3. If a check fails, use Netlify's instant rollback to the previous deploy (see "Rollback"), then fix the issue in the next batch.
+
+### Step 5. Create the customer project (its first build is the customer deploy)
 
 1. Import the same repository again, as a second project.
 2. Leave **Base directory** empty (repository root). Netlify reads the root `netlify.toml`, which sets `publish = "public"`, the build and test gate, the ignore command and the redirects.
-3. Add the customer variables: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, with the **Builds** and **Functions** scopes, not secret, **Production** context only.
-4. Turn off Deploy Previews and branch deploys. Do not create a build hook.
+3. **Before you click Deploy**, enter `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` with the **Builds** and **Functions** scopes, not secret, and the **Production** context only.
+4. Turn off Deploy Previews and branch deploys, and do not create a build hook.
 5. Leave the two platform rate-limit rules unassigned on the customer project (D-012).
+6. Let the first build run. It is the customer production deploy.
 
-### Step 3. Environment variables
+### Step 6. Check the customer site
+
+1. Check the install prompt, `/offline`, `/search`, and a sign-in with a customer account.
+2. Confirm the closed sign-up state (`signup_open = false`).
+3. Read the deploy count and the credits (see "Credit notes") and record them in the release notes. The release is 2 deploys (30 credits).
+
+### Environment variables (set on the import screen)
 
 The `ignore` commands (D-015) and the build gate are in the two `netlify.toml` files. Do not copy them into the UI.
 
@@ -135,44 +183,6 @@ The `ignore` commands (D-015) and the build gate are in the two `netlify.toml` f
 **Never set anywhere:** `SUPABASE_SECRET_KEY` (or any `sb_secret_…` value), a JWT secret, `CONSOLE_PASSWORD_HASH` and `SESSION_SECRET` (replaced by Supabase Auth, D-016). Feature flags are **not** environment variables; they live in the `app_flags` table.
 
 The build fails if a secret-type key reaches it, and it fails if any of the forbidden secret names is present in the Builds scope on Netlify (`NETLIFY=true`). It also scans the built `public/` folder for secret patterns and for the actual values of secret variables.
-
-### Step 4. Migration order (leader only, D-013)
-
-Apply the migrations by hand, in this order, to the production Supabase project. Run `npm run test:db` locally first.
-
-1. `supabase/migrations/20261210120000_profiles_roles.sql` (profiles, roles, helpers)
-2. `supabase/migrations/20261210120100_marketplace_schema.sql` (tables, RLS, reference data)
-3. `supabase/migrations/20261210120200_money_trust.sql` (fees, settings, memberships, background-check tables)
-4. **Before** file 5 (`…120300_marketplace_rpc.sql`): in the Supabase dashboard, enable the `pg_cron` extension (Database → Extensions). The migration schedules the booking-expiry job with it. Lazy expiry in the RPCs still works without it.
-5. `supabase/migrations/20261210120300_marketplace_rpc.sql` (booking RPCs, search, expiry job)
-6. `supabase/migrations/20261210120400_admin_rpc.sql` (admin RPCs and audit)
-
-Then set the initial roles (below), and only then deploy the console and the customer site.
-
-**Supabase dashboard (leader, by hand, before any real user signs in).** Replace `<customer-site>` and `<console-site>` with your own Netlify hostnames. Do not commit them.
-
-| Setting | Value |
-|---|---|
-| Site URL | `https://<customer-site>` |
-| Redirect URLs (exact, no wildcards) | `https://<customer-site>/auth/callback` and `https://<console-site>/auth/callback` |
-| Minimum password length | 10 |
-| Email confirmation | On |
-| Secure password change | On (this is where re-authentication belongs) |
-| TOTP multi-factor authentication | On |
-| JWT signing keys | Asymmetric (ES256). `auth.getClaims` needs it. Migrate if the project still uses the legacy shared secret |
-| Google provider | Configured in the dashboard only (Google OAuth client ID and secret). Never in a repository file |
-| Public sign-up | **Closed** until a custom SMTP provider is chosen and recorded in a new decision (D-017). Supabase's built-in email is for testing only |
-
-PKCE and `sb_flow_id`: the client uses `flowType: 'pkce'` and does not enable `experimental.appendPkceFlowIdToRedirects`, so the redirect carries no `sb_flow_id` parameter. The Supabase docs say that parameter is appended only when that option is on. If the option is ever enabled, first confirm on the local stack (`supabase start`) that the redirect allow list accepts the extra query string. This has not been verified against the hosted project.
-
-### Step 5. Deploy order and checks
-
-1. Confirm the environment variables above exist on both projects, with the right scopes, and that no hostnames or keys are typed into any repository file.
-2. Deploy the **console** first (leader commit under `console/` or `.claude/agents/`). The console `ignore` rule builds it only for those paths.
-3. Check the console: sign-in, TOTP enrolment for the `super_admin` account, and a chat call.
-4. Deploy the **customer site** (leader commit under `public/`, `netlify/`, `scripts/` or the root files). Only the customer rule builds it.
-5. Check the customer site: install prompt, `/offline`, `/search`, a sign-in, and the closed sign-up state (`signup_open = false`).
-6. Read the deploy count and the credits (see Credit notes) and record them in the release notes.
 
 ### Rollback
 
@@ -202,7 +212,7 @@ Flags are rows in `public.app_flags`. Everyone can read them, and only the leade
 
 | Key | Default | Effect |
 |---|---|---|
-| `signup_open` | `false` | Shows the closed sign-up state. The real control is the Supabase sign-up setting (D-019) |
+| `signup_open` | `false` | Shows the closed sign-up state. The real control is the Supabase sign-up setting (D-019). **Do not turn it on until the email-code login (D-016 item 8: 6-digit code via `verifyOtp` for confirm and reset) is built and tested, and a custom SMTP provider is chosen (D-017).** |
 | `payments_enabled` | `false` | UI copy only. Payments are not connected (no fake success) |
 | `background_checks_enabled` | `false` | UI copy only. No vendor is connected |
 | `google_signin_enabled` | `true` | Shows the Google sign-in button |
