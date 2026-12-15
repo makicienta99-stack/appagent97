@@ -74,9 +74,11 @@ export const serverApiLine = (line: string) => SERVER_API_JS.test(line) || usesC
 // that stay inside public/, and the one bundled package the customer site uses. Scanned over the whole file, so a
 // specifier on its own line (multi-line import) is still caught.
 export const ALLOWED_BARE_IMPORTS = ['@supabase/supabase-js'];
-// Whitespace and comments may sit between the keyword and the string (`from /* x */ 'fs'`).
+// Whitespace and comments may sit between the keyword and the string (`from /* x */ 'fs'`). A property access
+// such as supabase.from('bookings') is not an import, so a keyword right after `.` ON THE SAME LINE is skipped
+// (a line ending in `.` followed by `import 'fs'` is still caught).
 const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*`;
-const SPECIFIER = new RegExp(String.raw`\b(?:from|import)${GAP}\(?${GAP}(['"\`])([^'"\`\n]*)\1`, 'g');
+const SPECIFIER = new RegExp(String.raw`(?<!\.[ \t]*)(?<!\$)\b(?:from|import)${GAP}\(?${GAP}(['"\`])([^'"\`\n]*)\1`, 'g');
 export function badImportSpecifier(filePath: string, spec: string): boolean {
   if (ALLOWED_BARE_IMPORTS.includes(spec)) return false;
   if (!/^\.{1,2}\//.test(spec) || /node_modules|\\|%|\?|#/i.test(spec)) return true;

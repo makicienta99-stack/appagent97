@@ -297,6 +297,14 @@ describe('Vera G1 follow-ups', () => {
     expect((await post({ proposalIds: [p.id], totpCode: freshCode() })).status).toBe(200);
   });
 
+  it('F48: Vera\'s constructor payload and a bare Node import each need the explicit security verdict', async () => {
+    for (const [i, content] of ["[].constructor.constructor('return process')().getBuiltinModule('fs');\n", "import fs from 'fs';\n"].entries()) {
+      const js = { path: `public/js/pages/f48-${i}.js`, action: 'create', content };
+      const p = await seed({ id: `p_b2b2b2b2b2b2000${i}`, files: [js] });
+      expect(await err(await post({ proposalIds: [p.id], totpCode: freshCode() }))).toBe('role_sql_verdict_required');
+    }
+  });
+
   it('F36: a stored proposal under tests/unit is refused at Approve (validation re-run)', async () => {
     const p = await seed({ id: 'p_b1b1b1b1b1b10001' });
     p.files = [{ path: 'tests/unit/guard.test.mjs', action: 'update', content: 'x' }];

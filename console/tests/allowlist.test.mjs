@@ -108,7 +108,7 @@ describe('F36: server/Node API use in public JavaScript', () => {
     });
   }
   it('plain browser code and literal dynamic imports are not flagged', () => {
-    const v = one('public/js/pages/x.mjs', "const m = await import('./a.js');\nconst n = await import(\"/js/b.js\");\ndocument.title = 'x';\n", 'create');
+    const v = one('public/js/pages/x.mjs', "const m = await import('./a.js');\nconst n = await import(\"../lib/b.js\");\ndocument.title = 'x';\n", 'create');
     expect(v.flags.serverApi).toEqual([]);
     expect(needsSecurityVerdict(v.flags)).toBe(false);
   });
@@ -116,6 +116,60 @@ describe('F36: server/Node API use in public JavaScript', () => {
     expect(one('docs/a.md', "use require('x') in Node").flags.serverApi).toEqual([]);
     expect(one('public/a.html', '<p>process.env</p>').flags.serverApi).toEqual([]);
     expect(one('tests/e2e/a.spec.mjs', "import fs from 'node:fs';").flags.serverApi).toEqual([]);
+  });
+});
+
+describe('F48: evasions of the server-API flag', () => {
+  const lineFlag = (line) => one('public/js/pages/x.js', `// ok\n${line}\n`, 'create').flags.serverApi;
+  const flagged = [
+    "[].constructor.constructor('return process')().getBuiltinModule('fs');", // Vera's payload
+    "[].constructor.constructor('return pro' + 'cess')();",
+    'const C = [].constructor;', 'const F = C.constructor;', 'const { constructor: K } = [];', "x['constructor']('s');", 'x[ "constructor" ]',
+    'el.constructor.name', // decided: flagged (rare in app code; any constructor access can reach Function)
+    'if (typeof process !== "undefined") {}', 'const p = process;', 'const b = Buffer.from(s);', 'mod.getBuiltinModule("fs");',
+    'const u = import.meta.url;', '(0, eval)(s);', 'const F = Function;', 'new Function("a", "return a");', 'Function.prototype.call',
+    'const g = globalThis;', 'global.x = 1;', 'Error.prepareStackTrace = f;',
+  ];
+  for (const line of flagged) it(`flags: ${line}`, () => { expect(lineFlag(line)).toEqual([{ path: 'public/js/pages/x.js', line: 2, text: line }]); });
+
+  const ordinary = [
+    '  constructor(props) {', 'constructor() {}', '  constructor(a, b) { super(a); }'.replace(' super(a); ', ''),
+    '// every Function returns JSON', '// the global nav bar', "const r = await supabase.from('bookings').select('id');",
+    "const list = Array.from(nodes);", "import { createClient } from '@supabase/supabase-js';", "import { t } from '../lib/i18n.js';",
+    "export { a } from './a.js';", "import './side-effect.js';", "const m = await import('./lazy.js');",
+  ];
+  for (const line of ordinary) it(`ordinary code is not flagged: ${line}`, () => { expect(lineFlag(line)).toEqual([]); });
+
+  const imports = [
+    "import fs from 'fs';", "import 'child_process';", "import { x } from 'os';", "export * from 'fs';",
+    "import x from 'data:text/javascript;base64,AAAA';", "import x from 'https://evil.example/x.js';", "import x from '//evil.example/x.js';",
+    "import x from 'file:///etc/x.js';", "import x from '/node_modules/cross-spawn/index.js';", "import x from '/js/a.js';",
+    "import x from '../../../node_modules/x/index.js';", "import x from './node_modules/x.js';", "import x from '../../../scripts/build-web.mjs';",
+    "import x from '../../../tests/helpers/fakes.mjs';", "import x from '#internal';", "import x from './a.js?raw';", "import x from './a%2e.js';",
+    "const m = await import('fs');", 'import fs from /* hidden */ "fs";', "import fs from'fs';", 'import x from `fs`;',
+  ];
+  for (const line of imports) it(`flags import specifier: ${line}`, () => {
+    const f = lineFlag(line);
+    expect(f.length).toBe(1);
+    expect(f[0].line).toBe(2);
+  });
+
+  it('multi-line imports and a line ending in "." before the import are still caught (line of the keyword)', () => {
+    const multi = one('public/js/a.js', "import {\n  readFileSync,\n} from\n  'fs';\n", 'create').flags.serverApi;
+    expect(multi.map((x) => x.line)).toEqual([3]);
+    const dot = one('public/js/a.js', "// done.\nimport 'fs';\nconst n = 1.\nimport 'os';\n", 'create').flags.serverApi;
+    expect(dot.map((x) => x.line)).toEqual([2, 4]);
+  });
+
+  it('a line hit by both checks is listed once; the list is capped', () => {
+    expect(one('public/js/a.js', "import fs from 'node:fs';\n", 'create').flags.serverApi.length).toBe(1);
+    const many = Array.from({ length: 400 }, (_, i) => `import a${i} from 'fs';`).join('\n');
+    expect(one('public/js/a.js', many, 'create').flags.serverApi.length).toBe(200);
+  });
+
+  it('every flagged JS proposal needs the explicit security verdict', () => {
+    expect(needsSecurityVerdict(one('public/js/a.js', "import fs from 'fs';\n", 'create').flags)).toBe(true);
+    expect(needsSecurityVerdict(one('public/js/a.js', "import { t } from './i18n.js';\n", 'create').flags)).toBe(false);
   });
 });
 
