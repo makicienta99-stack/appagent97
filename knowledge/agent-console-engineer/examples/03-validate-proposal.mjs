@@ -58,11 +58,45 @@ export function validateProposal(input) {
   return errors;
 }
 
-export const SERVER_API_JS = /\bnode:|child_process|\brequire\s*\(|\bprocess\.|writeFile|globalThis\s*\[/;
+// F36 + F48: public/** JS is imported by the leader's unit tests (Node, inside the Netlify build). A tripwire for review, NOT a sandbox.
+// `Function` and `global` skip English use in comments ("every Function returns ...").
+export const SERVER_API_JS =
+  /\bnode:|child_process|\brequire\s*\(|\bprocess\b|\bBuffer\b|getBuiltinModule|writeFile|\bglobalThis\b|\bglobal\b(?!\s+[A-Za-z])|constructor\s*\.\s*constructor|\[\s*['"`]constructor['"`]\s*\]|\bimport\.meta\b|\beval\b|\bFunction\b(?!\s+[A-Za-z])|prepareStackTrace/;
+// Any `constructor` reaches the Function constructor, so flag it, except a class constructor definition line.
+export const usesConstructor = (line) => /\bconstructor\b/.test(line) && !/^\s*constructor\s*\([^()]*\)\s*\{?\s*\}?\s*$/.test(line);
 const ANY_IMPORT_CALL = /\bimport\s*\(/g;
 const LITERAL_IMPORT_CALL = /\bimport\s*\(\s*(['"])[^'"\n`$]*\1\s*\)/g;
 /** True when a line has an import( whose argument is not a plain string literal (also catches import('./a' + n)). */
 export const hasDynamicImport = (line) => (line.match(ANY_IMPORT_CALL)?.length ?? 0) > (line.match(LITERAL_IMPORT_CALL)?.length ?? 0);
+export const serverApiLine = (line) => SERVER_API_JS.test(line) || usesConstructor(line) || hasDynamicImport(line);
+
+// Module specifiers, scanned over the WHOLE file (multi-line imports). Allowed: relative paths that resolve inside public/,
+// and exactly @supabase/supabase-js. Bare 'fs', data:/https:/file: URLs, absolute paths, node_modules, or ../ out of public/ are flagged.
+export const ALLOWED_BARE_IMPORTS = ['@supabase/supabase-js'];
+const GAP = String.raw`(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*`;
+const SPECIFIER = new RegExp(String.raw`(?<!\.[ \t]*)(?<!\$)\b(?:from|import)${GAP}\(?${GAP}(['"\`])([^'"\`\n]*)\1`, 'g');
+export function badImportSpecifier(filePath, spec) {
+  if (ALLOWED_BARE_IMPORTS.includes(spec)) return false;
+  if (!/^\.{1,2}\//.test(spec) || /node_modules|\\|%|\?|#/i.test(spec)) return true;
+  const out = filePath.split('/').slice(0, -1);
+  for (const seg of spec.split('/')) {
+    if (seg === '..') { if (!out.length) return true; out.pop(); } else if (seg !== '.' && seg !== '') out.push(seg);
+  }
+  return out[0] !== 'public' || out.length < 2;
+}
+export function importFlags(filePath, content) {
+  const lines = content.split('\n'), starts = [];
+  let at = 0;
+  for (const l of lines) { starts.push(at); at += l.length + 1; }
+  const found = [];
+  let li = 0;
+  for (const m of content.matchAll(SPECIFIER)) {
+    if (!badImportSpecifier(filePath, m[2])) continue;
+    while (li + 1 < starts.length && starts[li + 1] <= (m.index ?? 0)) li++;
+    found.push({ path: filePath, line: li + 1 });
+  }
+  return found;
+}
 
 /** Mirror of flagsFor in allowlist.mts (reduced): which files need the explicit security verdict. */
 export function flagsFor(files) {
@@ -75,7 +109,9 @@ export function flagsFor(files) {
       (f.content ?? '').split('\n').forEach((t, i) => { if (ROLE_SQL.test(t)) flags.sql.push({ path: f.path, line: i + 1 }); });
     }
     if (lower.startsWith('public/') && /\.(js|mjs)$/.test(lower)) {
-      (f.content ?? '').split('\n').forEach((t, i) => { if (SERVER_API_JS.test(t) || hasDynamicImport(t)) flags.serverApi.push({ path: f.path, line: i + 1 }); });
+      const seen = new Set();
+      (f.content ?? '').split('\n').forEach((t, i) => { if (serverApiLine(t)) { seen.add(i + 1); flags.serverApi.push({ path: f.path, line: i + 1 }); } });
+      for (const x of importFlags(f.path, f.content ?? '')) if (!seen.has(x.line)) { seen.add(x.line); flags.serverApi.push(x); }
     }
   }
   return flags;
@@ -118,8 +154,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   assert.match(bad('tests/helpers/h.js')[0], /denied/);
   assert.deepEqual(bad('tests/e2e/a.spec.js'), []);
   const nodeJs = (c) => needsNodeApiVerdict([{ path: 'public/js/a.js', content: c }]);
-  for (const c of ["import fs from 'node:fs'", "require('x')", "require (x)", "process.env.X", "fs.writeFile(a)", "globalThis['x']", "globalThis [k]", "import(name)", "import('./a' + n)"]) assert.equal(nodeJs(c), true, c);
+  for (const c of ["import fs from 'node:fs'", "require('x')", "require (x)", "process.env.X", "const p = process", "Buffer.from(a)", "process.getBuiltinModule('fs')", "fs.writeFile(a)", "globalThis['x']", "globalThis [k]", "global.x", "[].constructor.constructor('x')", "const {constructor: C} = []", "x['constructor']", "import.meta.url", "eval(s)", "new Function(s)", "Error.prepareStackTrace = f", "import(name)", "import('./a' + n)", "import fs from 'fs'", "import x from 'https://e.com/a.js'", "import x from '../../node_modules/a.js'", "import x from '../../supabase/a.js'", "import x from '/etc/a.js'", "import {\n a\n} from\n 'fs'"]) assert.equal(nodeJs(c.replaceAll('\\n', '\n')), true, c);
+  for (const c of ["class A {\n  constructor(x) {\n  }\n}", "// every Function returns a result", "import { createClient } from '@supabase/supabase-js'", "import { a } from './util.js'", "import { b } from '../lib/b.js'", "const r = await supabase.from('bookings').select()", "const m = await import('./a.js')"]) assert.equal(nodeJs(c), false, c);
   assert.equal(needsRoleSqlVerdict([{ path: 'supabase/tests/a.test.sql', action: 'delete', content: '' }]), true); // deleted SQL
-  assert.equal(nodeJs("const m = await import('./a.js')"), false);
   console.log('example 03: allow/deny-list (D-005/D-012/D-018/D-019), traversal, size and secret checks — passed');
 }
