@@ -2,7 +2,9 @@
    Own origin/project: no @import, no external resources. Contract: docs/design/visual-spec.md section 3. */
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar-height) + var(--safe-top) + var(--space-4)); }
+/* scroll-padding keeps focused items clear of the sticky top bar and the sticky approve bar (Quinn G2 D2). */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar-height) + var(--safe-top) + var(--space-4)); scroll-padding-bottom: calc(var(--target) + var(--space-3) * 3 + var(--safe-bottom) + var(--space-8)); }
+@media (max-width: 30rem) { html { scroll-padding-top: calc(var(--bar-height) * 2 + var(--safe-top) + var(--space-4)); scroll-padding-bottom: calc(var(--target) * 3 + var(--space-3) * 3 + var(--safe-bottom) + var(--space-4)); } }
 body { margin: 0; background: var(--color-bg); color: var(--color-text); font: var(--weight-regular) var(--text-m)/var(--leading-body) var(--font-sans); overflow-wrap: anywhere; }
 h1, h2, h3 { margin: 0 0 var(--space-3); line-height: var(--leading-tight); }
 h1 { font-size: var(--text-xl); font-weight: var(--weight-bold); }
@@ -25,8 +27,21 @@ a { color: var(--color-brand-text); text-underline-offset: 3px; }
 
 /* Layout: .console-shell > .console-bar + .console-main (+ optional .console-split) */
 .console-shell { min-height: 100dvh; display: flex; flex-direction: column; }
-.console-bar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--space-3); min-height: calc(var(--bar-height) + var(--safe-top)); padding: var(--safe-top) var(--space-4) 0; border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
-.console-bar__title { flex: 1; margin: 0; font-size: var(--text-m); font-weight: var(--weight-semibold); color: var(--glass-text); }
+/* The bar wraps instead of squeezing the title (body sets overflow-wrap: anywhere, so a flex: 1 title could shrink to one
+   character and make the sticky bar 600+ px tall on phones; Quinn G2 D2). Title and nav keep their natural width and the
+   nav moves to its own line when both do not fit; below 30rem the title always has its own line and the nav scrolls
+   sideways if it still does not fit. Targets stay 44 px. */
+.console-bar { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3); row-gap: 0; min-height: calc(var(--bar-height) + var(--safe-top)); padding: calc(var(--safe-top) + var(--space-1)) max(var(--space-4), var(--safe-right)) var(--space-1) max(var(--space-4), var(--safe-left)); border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+.console-bar__title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--text-m); font-weight: var(--weight-semibold); color: var(--glass-text); overflow-wrap: normal; }
+.console-bar__nav { flex: 0 1 auto; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: var(--space-1); gap: var(--space-2); }
+.console-bar__nav > * { flex: none; }
+@media (max-width: 30rem) {
+  .console-bar__title { flex-basis: 100%; padding-top: var(--space-2); }
+  .console-bar__nav { flex: 1 1 100%; margin-inline: calc(-1 * var(--space-1)); max-width: calc(100% + var(--space-2)); }
+  .console-bar__nav .btn { padding-inline: var(--space-3); }
+  .console-bar__nav #cc-signout { margin-inline-start: auto; }
+}
+@media (max-width: 22.5rem) { .console-bar__nav { gap: var(--space-1); } .console-bar__nav .btn { padding-inline: var(--space-2); } }
 .console-main { flex: 1; width: 100%; max-width: 80rem; margin-inline: auto; padding: var(--space-4) var(--space-4) calc(var(--space-8) + var(--safe-bottom)); }
 .console-split { display: grid; gap: var(--space-4); }
 @media (min-width: 60rem) { .console-split { grid-template-columns: minmax(16rem, 22rem) 1fr; align-items: start; } .console-split__side { position: sticky; top: calc(var(--bar-height) + var(--space-4)); max-height: calc(100dvh - var(--bar-height) - var(--space-6)); overflow-y: auto; } }
@@ -124,7 +139,8 @@ a { color: var(--color-brand-text); text-underline-offset: 3px; }
 .proposal__meta { font-size: var(--text-s); color: var(--color-text-2); margin: var(--space-1) 0 0; }
 .proposal__verdicts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 .proposal__flag { margin-top: var(--space-2); font-size: var(--text-s); font-weight: var(--weight-semibold); color: var(--color-danger-fg); }
-.approve-bar { position: sticky; bottom: calc(var(--space-3) + var(--safe-bottom)); display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-xl); margin-top: var(--space-4); }
+.approve-bar > :first-child { flex: 1 1 12rem; min-width: 0; }
+.approve-bar { position: sticky; bottom: calc(var(--space-3) + var(--safe-bottom)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-xl); margin-top: var(--space-4); }
 
 /* Approve dialog: <dialog class="dialog glass"> with solid .dialog__body */
 .dialog { padding: 0; border-radius: var(--radius-xl); width: min(92vw, 28rem); max-height: 90dvh; overflow: auto; box-shadow: var(--shadow-3); }

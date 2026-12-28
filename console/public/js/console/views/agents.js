@@ -36,7 +36,8 @@ export async function renderAgents(main, { navigate }) {
   const grid = el('ul', { class: 'agent-grid', role: 'list' });
   for (const a of r.agents) {
     grid.append(el('li', {}, el('button', {
-      type: 'button', class: 'agent-card', 'aria-label': t('console.agent.open', { name: displayName(a) }),
+      // No aria-label: the accessible name is the visible text (WCAG 2.5.3 label in name; axe label-content-name-mismatch).
+      type: 'button', class: 'agent-card',
       onclick: () => navigate(`/agents/${encodeURIComponent(a.name)}`),
     },
     el('span', { class: 'agent-card__head' }, el('span', { class: 'agent-card__name', text: displayName(a) }), modelBadge(a)),

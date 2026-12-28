@@ -1,6 +1,7 @@
 // Network-layer stubs for the Agent Console. LABELLED STUBS: they replace Supabase Auth/REST and the console /api/*
 // endpoints with deterministic data, so the UI can be tested with no database, no Claude and no GitHub.
-// Response shapes mirror what console/public/js/console/views/*.js read (agents.public.json, proposals, SSE events).
+// Response shapes mirror the console Functions (checked by Ezra against console/netlify/functions/*.mts and _lib/{proposals,
+// deploys,approve}.mts): publicView() for proposals, deploySummary() for the counter, SSE `text` {delta} and `done` {status}.
 import { readJson } from './paths.mjs';
 
 const hdr = { 'cache-control': 'no-store' };
@@ -11,18 +12,28 @@ const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 /** The 13 agents exactly as build-agents.mjs publishes them (generated file; run `node console/scripts/build-agents.mjs`). */
 export const agentsFixture = () => readJson('console/netlify/functions/_generated/agents.public.json');
 
-export const DEPLOYS = (used = 7, state = 'normal') => ({ used, limit: 20, state, resetsOn: '2027-01-01', overridePhrase: 'DEPLOY 21' });
+export const DEPLOYS = (used = 7, state = 'normal') => ({ used, limit: 20, warnAt: 14, state, resetsOn: '2027-01-01', overridePhrase: 'DEPLOY OVER LIMIT' });
 
 const file = (path, content) => ({ path, action: 'update', content });
-const proposal = (o) => ({ status: 'pending', expired: false, deploys: true, flags: {}, reviews: {}, ...o });
+const NO_FLAGS = { sql: [], sqlDeleted: [], migrations: [], serverApi: [], externalOrigins: [], scriptSrc: [] };
+const review = (verdict, notes, extra = {}) => ({ verdict, notes, at: '2026-12-01T10:00:00.000Z', ...extra });
+const proposal = (o) => ({ status: 'pending', expired: false, createdAt: '2026-12-01T09:00:00.000Z', deploys: true, commitSha: null,
+  ...o, flags: { ...NO_FLAGS, ...o.flags }, reviews: { security: null, qa: null, ...o.reviews } });
+/** GET /api/proposals (list) omits file contents and gives line counts, like publicView(p) without withContent. */
+const listView = (p) => ({ ...p, files: p.files.map(({ content, ...f }) => ({ ...f, lines: content === '' ? 0 : content.split('\n').length })) });
+const detailView = (p) => ({ ...p, files: p.files.map((f) => ({ ...f, lines: f.content === '' ? 0 : f.content.split('\n').length })) });
 
 export const PROPOSALS = [
   proposal({ id: 'p_aaaaaaaaaaaa01', agent: 'mobile-pwa-expert', summary: 'Trim ZIP input\nTrim whitespace before searching.',
     files: [file('public/js/pages/search.js', 'const a = 1;\nconst z = el.value.trim();\nconst c = 3;\n')],
-    gate: { security: 'pass', qa: 'pass', ready: true }, reviews: { security: { verdict: 'PASS', notes: 'No findings.' }, qa: { verdict: 'PASS', notes: 'Tests pass.' } } }),
+    gate: { security: 'pass', qa: 'pass', roleSqlNeeded: false, roleSqlOk: true, ready: true },
+    reviews: { security: review('PASS', 'No findings.', { roleSqlReviewed: false }), qa: review('PASS', 'Tests pass.') } }),
   proposal({ id: 'p_bbbbbbbbbbbb02', agent: 'supabase-integration-expert', summary: 'Add index\nIndex bookings by cleaner.', deploys: false,
     files: [file('supabase/migrations/20270101000000_idx.sql', 'create index on public.bookings (cleaner_id);\ngrant select on public.bookings to authenticated;\n')],
-    gate: { security: 'pass', qa: 'waiting', ready: false }, flags: { sql: [{ path: 'supabase/migrations/20270101000000_idx.sql', line: 2, text: 'grant select on public.bookings to authenticated;' }] } }),
+    gate: { security: 'pass', qa: 'waiting', roleSqlNeeded: true, roleSqlOk: false, ready: false },
+    reviews: { security: review('PASS', 'Grant reviewed.', { roleSqlReviewed: false }) },
+    flags: { sql: [{ path: 'supabase/migrations/20270101000000_idx.sql', line: 2, text: 'grant select on public.bookings to authenticated;' }],
+      migrations: ['supabase/migrations/20270101000000_idx.sql'] } }),
 ];
 
 /** A fake signed-in super_admin session at aal2, stored where console/auth.js reads it. No server involved. */
@@ -54,24 +65,28 @@ export async function stubConsoleApi(page, { proposals = PROPOSALS, deploys = DE
   await page.route('**/api/agents', (r) => j(r, { agents: agentsFixture() }));
   await page.route(/\/api\/proposals(\?.*)?$/, (r) => {
     const id = new URL(r.request().url()).searchParams.get('id');
-    if (!id) return j(r, { proposals: proposals.filter((p) => p.status === 'pending'), recent: [], deploys });
+    if (!id) return j(r, { proposals: proposals.filter((p) => p.status === 'pending').map(listView), recent: proposals.filter((p) => p.status !== 'pending').map(listView), deploys });
     const p = proposals.find((x) => x.id === id);
-    return p ? j(r, { proposal: p, deploys }) : j(r, { error: 'not_found' }, 404);
+    return p ? j(r, { proposal: detailView(p), deploys }) : j(r, { error: 'not_found' }, 404);
   });
-  await page.route(/\/api\/file\?/, (r) => j(r, { exists: true, content: 'const a = 1;\nconst z = el.value;\nconst c = 3;\n' }));
+  await page.route(/\/api\/file\?/, (r) => j(r, { path: new URL(r.request().url()).searchParams.get('path'), exists: true, sha: '0123456789abcdef0123456789abcdef01234567',
+    content: 'const a = 1;\nconst z = el.value;\nconst c = 3;\n' }));
   await page.route('**/api/proposal-approve', async (r) => {
     const body = r.request().postDataJSON();
     calls.approve.push(body);
-    if (!body?.totpCode) return j(r, { error: 'code_required' }, 400);
+    if (!body?.totpCode) return j(r, { error: 'code_required' }, 403);
     if (body.totpCode !== '123456') return j(r, { error: 'wrong_code' }, 403);
-    return j(r, { commitSha: 'abc1234def5678', url: 'https://github.com/example/repo/commit/abc1234def5678' });
+    const chosen = proposals.filter((p) => body.proposalIds?.includes(p.id));
+    const deploysNow = chosen.some((p) => p.deploys);
+    return j(r, { commitSha: 'abc1234def5678', url: 'https://github.com/example/repo/commit/abc1234def5678', deploys: deploysNow,
+      deployCount: deploysNow ? { ...deploys, used: deploys.used + 1 } : deploys });
   });
-  await page.route('**/api/proposal-reject', async (r) => { calls.reject.push(r.request().postDataJSON()); return j(r, { ok: true }); });
+  await page.route('**/api/proposal-reject', async (r) => { const body = r.request().postDataJSON(); calls.reject.push(body); return j(r, { id: body?.proposalId, status: 'rejected' }); });
   await page.route('**/api/agent-chat', async (r) => {
     calls.chat.push(r.request().postDataJSON());
     const sse = (e, d) => `event: ${e}\ndata: ${JSON.stringify(d)}\n\n`;
     await r.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream', ...hdr },
-      body: chatText.map((t) => sse('text', { delta: t })).join('') + sse('done', { status: 'complete' }) });
+      body: chatText.map((t) => sse('text', { delta: t })).join('') + sse('done', { status: 'done' }) });
   });
   return calls;
 }

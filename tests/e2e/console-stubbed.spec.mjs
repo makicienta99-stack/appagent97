@@ -21,7 +21,8 @@ test.describe('agents (stubbed session + /api/agents)', () => {
     await expect(page.getByRole('heading', { level: 1, name: cen('console.agents.title') })).toBeVisible();
     await expect(page.locator('.agent-card')).toHaveCount(13);
     for (const a of agents) {
-      const card = page.getByRole('button', { name: cen('console.agent.open', { name: `${a.firstName} (${a.name})` }) });
+      // The card's accessible name is its visible text (WCAG 2.5.3), which starts with "First (agent-id)".
+      const card = page.getByRole('button', { name: `${a.firstName} (${a.name})` });
       await expect(card, a.name).toBeVisible();
       await expect(card).toContainText(a.model);                 // model badge
       await expect(card).toContainText(a.personality.slice(0, 30)); // one-line personality
@@ -32,7 +33,7 @@ test.describe('agents (stubbed session + /api/agents)', () => {
   test('[stubbed] agent detail shows role, personality, model and a collapsible knowledge list', async ({ page }) => {
     await open(page, '/agents');
     const qa = agentsFixture().find((a) => a.name === 'qa-engineer');
-    await page.getByRole('button', { name: cen('console.agent.open', { name: `${qa.firstName} (${qa.name})` }) }).click();
+    await page.getByRole('button', { name: `${qa.firstName} (${qa.name})` }).click();
     await expect(page).toHaveURL(/\/agents\/qa-engineer/);
     await expect(page.getByText(cen('console.agent.personality')).first()).toBeVisible();
     await expect(page.getByText(qa.personality).first()).toBeVisible();
@@ -196,10 +197,10 @@ test.describe('proposals (stubbed session + /api/proposals)', () => {
     await dlg.getByRole('button', { name: cen('console.approve.confirm.cta') }).click();
     await expect(dlg.getByRole('alert')).toContainText(cen('console.deploys.override.error'));
     expect(calls.approve.length).toBe(0);
-    await dlg.getByLabel(cen('console.deploys.override.phrase', { phrase: 'DEPLOY 21' })).fill('DEPLOY 21');
+    await dlg.getByLabel(cen('console.deploys.override.phrase', { phrase: 'DEPLOY OVER LIMIT' })).fill('DEPLOY OVER LIMIT');
     await dlg.getByRole('button', { name: cen('console.approve.confirm.cta') }).click();
     await expect.poll(() => calls.approve.length).toBe(1);
-    expect(calls.approve[0].overridePhrase).toBe('DEPLOY 21');
+    expect(calls.approve[0].overridePhrase).toBe('DEPLOY OVER LIMIT');
   });
 
   test('[stubbed] a docs-only proposal says it does not use a production deploy', async ({ page }) => {
