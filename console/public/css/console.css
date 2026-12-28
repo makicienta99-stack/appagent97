@@ -33,11 +33,13 @@ a { color: var(--color-brand-text); text-underline-offset: 3px; }
    sideways if it still does not fit. Targets stay 44 px. */
 .console-bar { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3); row-gap: 0; min-height: calc(var(--bar-height) + var(--safe-top)); padding: calc(var(--safe-top) + var(--space-1)) max(var(--space-4), var(--safe-right)) var(--space-1) max(var(--space-4), var(--safe-left)); border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
 .console-bar__title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: var(--text-m); font-weight: var(--weight-semibold); color: var(--glass-text); overflow-wrap: normal; }
-.console-bar__nav { flex: 0 1 auto; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: var(--space-1); gap: var(--space-2); }
+.console-bar__nav { flex: 0 1 auto; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: var(--space-2); scroll-padding-inline: var(--space-2); gap: var(--space-2); }
+/* space-2 padding clears the 3 px + 2 px focus ring inside the scroll box, and scroll-padding keeps it clear when focus
+   scrolls the nav (200% text) (WCAG 2.4.7, 2.4.11). */
 .console-bar__nav > * { flex: none; }
 @media (max-width: 30rem) {
   .console-bar__title { flex-basis: 100%; padding-top: var(--space-2); }
-  .console-bar__nav { flex: 1 1 100%; margin-inline: calc(-1 * var(--space-1)); max-width: calc(100% + var(--space-2)); }
+  .console-bar__nav { flex: 1 1 100%; margin-inline: calc(-1 * var(--space-2)); max-width: calc(100% + var(--space-4)); }
   .console-bar__nav .btn { padding-inline: var(--space-3); }
   .console-bar__nav #cc-signout { margin-inline-start: auto; }
 }
@@ -150,9 +152,10 @@ a { color: var(--color-brand-text); text-underline-offset: 3px; }
 @media (min-width: 40rem) { .dialog__actions { flex-direction: row; justify-content: flex-end; } }
 
 /* Deploy counter banner: .deploy-banner--normal | --warning (14+) | --stop (20+). Text + icon always present. */
-.deploy-banner { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); border: 1px solid currentColor; font-weight: var(--weight-medium); }
-.deploy-banner__count { font-size: var(--text-l); font-weight: var(--weight-bold); white-space: nowrap; }
-.deploy-banner__text { flex: 1; font-size: var(--text-s); }
+.deploy-banner { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-m); border: 1px solid currentColor; font-weight: var(--weight-medium); }
+.deploy-banner__count { min-width: 0; font-size: var(--text-l); font-weight: var(--weight-bold); } /* may wrap at large text sizes (no nowrap: it overflowed at 200%) */
+/* The text column wraps below the count on narrow screens, so the meter gets the full width (Quinn G2). */
+.deploy-banner__text { flex: 1 1 14rem; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--text-s); }
 .deploy-banner::before { font-weight: var(--weight-bold); font-size: var(--text-l); }
 .deploy-banner--normal { background: var(--color-success-bg); color: var(--color-success); }
 .deploy-banner--normal::before { content: "\2713"; }
@@ -160,7 +163,7 @@ a { color: var(--color-brand-text); text-underline-offset: 3px; }
 .deploy-banner--warning::before { content: "\26A0\FE0E"; }
 .deploy-banner--stop { background: var(--color-danger-bg); color: var(--color-danger-fg); border-width: 2px; }
 .deploy-banner--stop::before { content: "\26D4\FE0E"; }
-.meter { height: 8px; border-radius: 4px; background: var(--color-surface-2); overflow: hidden; border: 1px solid currentColor; }
+.meter { display: block; width: 100%; margin-top: var(--space-1); height: 8px; border-radius: 4px; background: var(--color-surface-2); overflow: hidden; border: 1px solid currentColor; }
 .meter > span { display: block; height: 100%; background: currentColor; }
 
 /* Toast and empty/skeleton (minimal) */

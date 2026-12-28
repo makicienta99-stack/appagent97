@@ -14,6 +14,11 @@ import { renderProposals, renderProposal } from './console/views/proposals.js';
 const main = $('#main');
 const nav = $('#cc-nav');
 let ready = false;
+// When the nav scrolls sideways (narrow screen, large text), Chrome does not scroll a partly hidden button into view
+// on focus, so its focus ring is clipped. Scroll it in; the nav's scroll-padding keeps the whole ring visible (WCAG 2.4.11).
+nav.addEventListener('focusin', (e) => {
+  if (nav.scrollWidth > nav.clientWidth && e.target instanceof HTMLElement) e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+});
 
 function setNav(visible) {
   nav.hidden = !visible;
