@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reset your password · CleanConnect SF</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0E7C86" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1418" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-page="reset">
+<a class="skip-link" href="#main" data-i18n="app.skip">Skip to main content</a>
+<div class="app-shell">
+<div class="banner banner--offline" role="status" hidden data-i18n="offline.banner">You're offline. Some things may be out of date.</div>
+<header class="topbar glass"><a class="topbar__brand" href="/">CleanConnect SF</a><div class="topbar__actions"></div></header>
+<nav class="sidenav glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+<main class="app-main" id="main" tabindex="-1">
+<section class="stack" aria-labelledby="reset-title">
+<h1 id="reset-title" data-i18n="auth.reset.title">Reset your password</h1>
+<form id="request-form" class="stack" novalidate>
+<p data-i18n="auth.reset.body">Enter your email. If it matches an account, we'll send a link to choose a new password.</p>
+<div class="form-error-summary" role="alert" tabindex="-1" data-form-alert hidden></div>
+<div class="field">
+<label class="field__label" for="email" data-i18n="auth.reset.email">Email</label>
+<input class="input" id="email" name="email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required>
+</div>
+<button class="btn btn--primary btn--block" id="request-submit" type="submit" data-i18n="auth.reset.cta">Send reset link</button>
+</form>
+<section id="sent" class="stack" aria-labelledby="sent-title" hidden>
+<h2 id="sent-title" tabindex="-1" data-i18n="auth.reset.sent.title">Check your email</h2>
+<p id="sent-body"></p>
+</section>
+<form id="new-form" class="stack" novalidate hidden>
+<h2 id="new-title" data-i18n="auth.reset.new.title">Choose a new password</h2>
+<div class="form-error-summary" role="alert" tabindex="-1" data-form-alert hidden></div>
+<div class="field">
+<label class="field__label" for="password" data-i18n="auth.reset.new.password">New password</label>
+<div class="row">
+<input class="input" id="password" name="password" type="password" autocomplete="new-password" autocapitalize="none" spellcheck="false" required aria-describedby="password-hint">
+<button class="btn btn--ghost" type="button" id="password-toggle" aria-controls="password" data-i18n="common.showPassword">Show password</button>
+</div>
+<p class="field__hint" id="password-hint" data-i18n="auth.signup.password.hint">At least 10 characters. A passphrase works well.</p>
+</div>
+<button class="btn btn--primary btn--block" id="new-submit" type="submit" data-i18n="auth.reset.new.cta">Save new password</button>
+</form>
+<section id="done" class="stack" aria-labelledby="done-title" hidden>
+<h2 id="done-title" tabindex="-1" data-i18n="auth.reset.new.done">Password updated. You're signed in.</h2>
+<a class="btn btn--primary btn--block" id="done-continue" href="/dashboard" data-i18n="common.continue">Continue</a>
+</section>
+<p><a href="/signin" data-i18n="auth.back">Back to sign in</a></p>
+</section>
+</main>
+<nav class="tabbar glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+</div>
+<div class="toast-region" aria-live="polite"></div>
+<script type="module" src="/dist/reset.js"></script>
+</body>
+</html>

@@ -5,7 +5,7 @@ description: "Test CleanConnect with Vitest (unit and integration with mocked Cl
 
 # Testing
 
-- **Unit (Vitest):** price/fee math, `validatePath` allow-list cases, frontmatter parser and model mapping, cookie sign/verify, secret detector, SSE encoder.
+- **Unit (Vitest), files in `tests/unit/**` and `tests/helpers/**`: the leader commits them, never propose them through the console (deny-listed). Cases:** price/fee math, `validatePath` allow-list cases, frontmatter parser and model mapping, cookie sign/verify, secret detector, SSE encoder.
 - **Integration (`netlify dev` + Vitest, mocked Claude/GitHub/Stripe):**
   - 401 without a session; CSRF header required; lockout after failures
   - proposal rejected for deny-listed paths; approve reads from Blobs

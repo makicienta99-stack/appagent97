@@ -5,7 +5,7 @@ description: "Build CleanConnect payments with Stripe Connect in Netlify Functio
 
 # Stripe Connect payments (phase 2)
 
-- **Accounts:** Express connected accounts for pros, created in a Function; onboarding through Account Links. Store `stripe_account_id` on `pro_profiles` (written by a Function, never by the client).
+- **Accounts:** Express connected accounts for pros, created in a Function; onboarding through Account Links. Store `stripe_account_id` on `cleaner_profiles` (written by a Function, never by the client).
 - **Charge:** Checkout Session or PaymentIntent for job price + 5% booking fee. `application_fee_amount` = 15% commission + booking fee. `transfer_data.destination` = the pro's account. Authorize at booking; capture on completion.
 - **Amounts** always come from the database (cents), never from the request body.
 - **Webhooks:** `/api/stripe-webhook` verifies the signature with `STRIPE_WEBHOOK_SECRET` against the raw body, and is idempotent (store processed event ids in Blobs). Handle `checkout.session.completed`, `payment_intent.succeeded`, `charge.refunded`, `account.updated`.

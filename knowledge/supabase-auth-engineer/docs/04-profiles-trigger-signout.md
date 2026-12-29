@@ -14,7 +14,7 @@ Sources:
 - The Managing User Data page and the Advisors page use `set search_path = public`; the troubleshooting article uses `set search_path = ''` with schema-qualified names (`public.profiles`). CleanConnect uses the stricter `''`.
 - Without `security definer` the trigger runs as `supabase_auth_admin`, which cannot write to `public` (community explanation).
 - Trigger is `after insert on auth.users for each row`.
-- CleanConnect rule: the trigger never copies a role from user-supplied metadata; `role` always takes the column default `'user'`.
+- CleanConnect rule: the trigger never copies a role from user-supplied metadata; `role` always takes the column default `'customer'` (D-019: customer, cleaner, admin, super_admin).
 - **UNVERIFIED:** whether a failing trigger blocks sign-up (it does in my experience: the sign-up errors with "Database error saving new user"); keep the trigger trivial.
 
 ## Sign out

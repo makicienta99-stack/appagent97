@@ -1,6 +1,6 @@
 # Example 01: a good decision record
 
-## D-005 — Enforce the 24-hour reschedule rule in the database
+## ADR-EX-1 (illustrative; real decisions are numbered in docs/decisions.md) — Enforce the 24-hour reschedule rule in the database
 
 **Status:** Proposed (architect), awaiting leader acceptance
 **Date:** 2026-12-09

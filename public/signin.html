@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sign in · CleanConnect SF</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#0E7C86" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1418" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body data-page="signin">
+<a class="skip-link" href="#main" data-i18n="app.skip">Skip to main content</a>
+<div class="app-shell">
+<div class="banner banner--offline" role="status" hidden data-i18n="offline.banner">You're offline. Some things may be out of date.</div>
+<header class="topbar glass"><a class="topbar__brand" href="/">CleanConnect SF</a><div class="topbar__actions"></div></header>
+<nav class="sidenav glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+<main class="app-main" id="main" tabindex="-1">
+<section class="stack" aria-labelledby="signin-title">
+<h1 id="signin-title" data-i18n="auth.signin.title">Sign in</h1>
+<form id="signin-form" class="stack" novalidate>
+<div class="form-error-summary" role="alert" tabindex="-1" data-form-alert hidden></div>
+<div class="field">
+<label class="field__label" for="email" data-i18n="auth.signin.email">Email</label>
+<input class="input" id="email" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
+</div>
+<div class="field">
+<label class="field__label" for="password" data-i18n="auth.signin.password">Password</label>
+<div class="row">
+<input class="input" id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required aria-describedby="password-hint">
+<button class="btn btn--ghost" type="button" id="password-toggle" aria-controls="password" data-i18n="common.showPassword">Show password</button>
+</div>
+<p class="field__hint" id="password-hint" data-i18n="auth.passwordManager">Your password manager can fill this in. You can also paste.</p>
+</div>
+<button class="btn btn--primary btn--block" id="signin-submit" type="submit" data-i18n="auth.signin.cta">Sign in</button>
+</form>
+<section id="check-email" class="stack" aria-labelledby="check-title" hidden>
+<h2 id="check-title" data-i18n="auth.signup.check.title">Check your email</h2>
+<p id="check-body"></p>
+<button class="btn" id="resend" type="button" data-i18n="auth.signup.check.resend">Send the email again</button>
+</section>
+<p><a href="/reset" data-i18n="auth.signin.forgot">Forgot your password?</a></p>
+<div id="google-slot" class="stack" hidden>
+<p class="text-2" data-i18n="auth.or">or</p>
+<button class="btn btn--block" id="google" type="button" data-i18n="auth.google">Continue with Google</button>
+</div>
+<p><span data-i18n="auth.signin.noAccount">New here?</span> <a href="/signup" data-i18n="auth.signin.signupLink">Create an account</a></p>
+</section>
+</main>
+<nav class="tabbar glass" aria-label="Main navigation" data-i18n-attr="aria-label:nav.main" hidden></nav>
+</div>
+<div class="toast-region" aria-live="polite"></div>
+<script type="module" src="/dist/signin.js"></script>
+</body>
+</html>

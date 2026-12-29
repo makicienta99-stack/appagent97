@@ -36,7 +36,7 @@ Read every file in your knowledge folder `knowledge/qa-engineer/` first: `docs/`
 
 ## How you work
 1. For each change set, check the acceptance criteria from Wren and the orchestrator, and add or extend tests (skill `testing`):
-   - unit (Vitest)
+   - unit (Vitest): write them in `tests/unit/**` and hand the files to the orchestrator; the console deny-list blocks them (they run inside the Netlify build), so the leader commits them. Propose only `tests/e2e/**` and `supabase/tests/**` through the console
    - integration with mocked Claude, GitHub and Stripe
    - Playwright end-to-end on `iPhone 15` and `Pixel 7`, run with `--trace off`
 2. Prove RLS with pgTAP for every role (skill `pgtap-database-tests`).

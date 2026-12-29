@@ -1,0 +1,203 @@
+/* CleanConnect SF design tokens (Sable). Liquid Glass lives only on the navigation layer.
+   Color tokens are literal values (no var()) so docs/design/contrast-check.mjs can verify them.
+   Keep this file identical to console/public/css/tokens.css (separate origin, so it is copied). */
+:root {
+  color-scheme: light dark;
+
+  /* Brand: theme color #0E7C86 kept (white text on it = 5.1:1, see contrast-check) */
+  --color-brand: #0E7C86;          /* fills: primary button, active indicator */
+  --color-brand-hover: #0B6870;
+  --color-brand-active: #095A61;
+  --color-on-brand: #FFFFFF;
+  --color-brand-text: #0A6169;     /* teal as text/link on light surfaces */
+  --color-brand-tint: #E3F3F4;     /* selected chip, active row */
+
+  /* Surfaces and text */
+  --color-bg: #F3F6F7;
+  --color-surface: #FFFFFF;
+  --color-surface-2: #EAF0F2;
+  --color-text: #14202A;
+  --color-text-2: #44525E;
+  --color-text-3: #596672;         /* placeholder / meta; still 4.5:1 */
+  --color-border: #D5DEE2;         /* decorative dividers */
+  --color-border-strong: #6B7A86;  /* input/control outlines, 3:1 */
+  --color-focus: #0058D0;          /* focus ring, 3:1 on bg and surface */
+  --color-scrim: rgb(10 20 28 / 0.45);
+
+  /* Status (fg on bg pairs, all text) */
+  --color-success: #17703A;
+  --color-success-bg: #E1F4E7;
+  --color-warning: #7A4A00;
+  --color-warning-bg: #FFF1D1;
+  --color-danger: #B3261E;
+  --color-danger-fg: #A3201A;      /* danger text on surface/bg */
+  --color-danger-bg: #FCE6E4;
+  --color-on-danger: #FFFFFF;
+  --color-info: #0B5CAD;
+  --color-info-bg: #E2EFFC;
+  --color-neutral: #3E4A55;
+  --color-neutral-bg: #E6ECEF;
+  --color-star: #B25E00;           /* filled rating star, 3:1 on surface */
+
+  /* Diff (console): never color alone, rows also carry +/- markers */
+  --color-diff-add: #0F5F2E;
+  --color-diff-add-bg: #DDF3E4;
+  --color-diff-del: #8C1D18;
+  --color-diff-del-bg: #FBE3E1;
+
+  /* Glass material (navigation layer only) */
+  --glass-bg: rgb(255 255 255 / 0.84);
+  --glass-bg-solid: #FFFFFF;
+  --glass-border: rgb(255 255 255 / 0.6);
+  --glass-edge: rgb(20 32 42 / 0.12);
+  --glass-blur: 20px;
+  --glass-saturate: 170%;
+  --glass-text: #14202A;
+  --glass-text-2: #3A4852;
+  --glass-brand: #0A5E66;
+  --glass-highlight: rgb(255 255 255 / 0.5);
+
+  /* Type: system stack, no web fonts */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --text-xs: 0.8125rem;   /* 13 */
+  --text-s: 0.9375rem;    /* 15 */
+  --text-m: 1.0625rem;    /* 17 */
+  --text-l: 1.375rem;     /* 22 */
+  --text-xl: 1.75rem;     /* 28 */
+  --text-2xl: 2.125rem;   /* 34 */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --leading-tight: 1.2;
+  --leading-body: 1.5;
+
+  /* Space: 4px scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-7: 2rem;
+  --space-8: 3rem;
+
+  /* Shape */
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+  --radius-xl: 24px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-1: 0 1px 2px rgb(10 20 30 / 0.08), 0 1px 1px rgb(10 20 30 / 0.04);
+  --shadow-2: 0 4px 14px rgb(10 20 30 / 0.10);
+  --shadow-3: 0 12px 36px rgb(10 20 30 / 0.18);
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-slow: 350ms;
+  --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Layout */
+  --target: 44px;                   /* minimum tap target */
+  --bar-height: 56px;
+  --sidenav-width: 248px;
+  --content-max: 72rem;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-brand: #0E7C86;
+    --color-brand-hover: #0B6870;
+    --color-brand-active: #095A61;
+    --color-on-brand: #FFFFFF;
+    --color-brand-text: #5CCBD5;
+    --color-brand-tint: #123A3F;
+
+    --color-bg: #0E1418;
+    --color-surface: #182026;
+    --color-surface-2: #222C34;
+    --color-text: #F1F5F7;
+    --color-text-2: #C5D0D7;
+    --color-text-3: #A9B6BF;
+    --color-border: #2F3B44;
+    --color-border-strong: #8797A3;
+    --color-focus: #7DB4FF;
+    --color-scrim: rgb(0 0 0 / 0.6);
+
+    --color-success: #6FDB93;
+    --color-success-bg: #12301E;
+    --color-warning: #FFC766;
+    --color-warning-bg: #3A2A08;
+    --color-danger: #C23A31;
+    --color-danger-fg: #FF9D96;
+    --color-danger-bg: #3E1714;
+    --color-on-danger: #FFFFFF;
+    --color-info: #8EC3FF;
+    --color-info-bg: #11283F;
+    --color-neutral: #CBD5DB;
+    --color-neutral-bg: #2A343C;
+    --color-star: #FFB84D;
+
+    --color-diff-add: #8DE4A9;
+    --color-diff-add-bg: #12301E;
+    --color-diff-del: #FFAAA4;
+    --color-diff-del-bg: #3E1714;
+
+    --glass-bg: rgb(24 32 38 / 0.84);
+    --glass-bg-solid: #182026;
+    --glass-border: rgb(255 255 255 / 0.14);
+    --glass-edge: rgb(255 255 255 / 0.14);
+    --glass-text: #F1F5F7;
+    --glass-text-2: #D5DEE3;
+    --glass-brand: #6FD6DF;
+    --glass-highlight: rgb(255 255 255 / 0.12);
+
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 4px 14px rgb(0 0 0 / 0.45);
+    --shadow-3: 0 12px 36px rgb(0 0 0 / 0.6);
+  }
+}
+
+/* Glass material: one class, three fallbacks. Never put body text or forms on glass. */
+.glass {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-highlight);
+  color: var(--glass-text);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--glass-bg-solid); border-color: var(--glass-edge); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--glass-bg-solid); -webkit-backdrop-filter: none; backdrop-filter: none;
+    border-color: var(--glass-edge);
+  }
+}
+@media (prefers-contrast: more) {
+  :root { --color-border: var(--color-border-strong); }
+  .glass {
+    background: var(--glass-bg-solid); -webkit-backdrop-filter: none; backdrop-filter: none;
+    border: 2px solid var(--glass-text);
+  }
+}
+
+/* Motion: shorten to near zero; never animate blur */
+@media (prefers-reduced-motion: reduce) {
+  :root { --duration-fast: 0.01ms; --duration-base: 0.01ms; --duration-slow: 0.01ms; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+  }
+}

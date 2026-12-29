@@ -1,0 +1,104 @@
+# Supabase CLI config for the LOCAL stack (`supabase start`). Owner: supabase-auth-engineer.
+# This file never touches a hosted project: the leader sets the same options by hand in the dashboard
+# (Authentication > Sign In / Providers, URL Configuration, Multi-Factor) and applies migrations by hand (D-013).
+# No secrets live here: Google credentials come from environment variables and the provider is off by default.
+
+project_id = "cleanconnect-sf"
+
+[api]
+enabled = true
+port = 54321
+# `private` is deliberately NOT exposed (helpers and trigger functions live there, D-019).
+schemas = ["public", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[studio]
+enabled = true
+port = 54323
+api_url = "http://127.0.0.1"
+
+# Local mail catcher: confirmation and reset emails show up at http://127.0.0.1:54324
+[inbucket]
+enabled = true
+port = 54324
+
+# Not used in this build (D-019: no photos, no Realtime).
+[storage]
+enabled = false
+
+[realtime]
+enabled = false
+
+[auth]
+enabled = true
+# Customer site (`npm run dev` = netlify dev on :8888). The console runs on :8889.
+site_url = "http://localhost:8888"
+# Exact URLs, no wildcards (D-016 item 8, D-014). Every email and OAuth flow returns to /auth/callback.
+additional_redirect_urls = ["http://localhost:8888/auth/callback", "http://localhost:8889/auth/callback"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+# Local development only. Hosted sign-up stays closed in the dashboard until an SMTP provider is chosen (D-017, D-019).
+enable_signup = true
+enable_anonymous_sign_ins = false
+enable_manual_linking = false
+# D-016 item 8: at least 10 characters. No composition rules (length and passphrases matter more; WCAG 3.3.8).
+minimum_password_length = 10
+password_requirements = ""
+
+[auth.rate_limit]
+# Local only: the hosted built-in sender allows 2 per hour per project (rate-limits page); locally we want repeat tests.
+email_sent = 30
+sign_in_sign_ups = 30
+token_verifications = 30
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+# Confirm the address before the first sign-in.
+enable_confirmations = true
+# Changing a password needs a recent sign-in (reauthentication).
+secure_password_change = true
+max_frequency = "1m0s"
+otp_length = 6
+otp_expiry = 3600
+
+# TOTP is how admins reach aal2 (/account/security). No phone factor.
+[auth.mfa]
+max_enrolled_factors = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[auth.mfa.phone]
+enroll_enabled = false
+verify_enabled = false
+
+[auth.sms]
+enable_signup = false
+enable_confirmations = false
+
+# Continue with Google: OFF locally. Turn it on only with real credentials in your shell environment:
+#   SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID, SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET
+# The authorized redirect URI in Google Cloud for local tests is http://127.0.0.1:54321/auth/v1/callback.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = ""
+url = ""
+skip_nonce_check = false

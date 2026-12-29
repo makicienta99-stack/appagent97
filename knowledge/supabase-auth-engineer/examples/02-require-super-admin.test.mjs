@@ -21,7 +21,7 @@ function mint(sub, { exp = Math.floor(Date.now() / 1000) + 600, signWith = priva
 const ADMIN = 'aaaaaaaa-0000-0000-0000-000000000001';
 const PLAIN = 'bbbbbbbb-0000-0000-0000-000000000002';
 const NOPROFILE = 'cccccccc-0000-0000-0000-000000000003';
-const roles = { [ADMIN]: 'super_admin', [PLAIN]: 'user' };   // what the DB holds
+const roles = { [ADMIN]: 'super_admin', [PLAIN]: 'customer' };   // what the DB holds
 const tAdmin = mint(ADMIN), tPlain = mint(PLAIN), tNoProfile = mint(NOPROFILE);
 
 // --- fake Supabase network ---
