@@ -93,6 +93,22 @@ cd console && npm test
 
 Playwright, axe, pgTAP and Lighthouse run in GitHub Actions on push to `main`, which reports problems but cannot block a deploy (D-008).
 
+### Test status of this release (CleanConnect SF first build)
+
+Status on the development branch. This release is **not yet on `main`**: the database-backed tests could not run because the development database refused connections during QA, and the leader chose to wait for them.
+
+| Suite | Result |
+|---|---|
+| Customer unit tests (vitest) | 277 passed, 0 failed |
+| Console unit tests (vitest) | 295 passed, 0 failed |
+| Lint | 0 errors |
+| Playwright, non-`@live`, iPhone 15 / Pixel 7 / desktop (Chromium), axe included | 350 passed, 0 failed, 4 skipped (desktop-only keyboard tests) |
+| Console signed-in screens, backend stubbed | 66 of 66 (included above) |
+| pgTAP (`supabase/tests/`, 5 files) | 498 passed on a local Postgres 16 during development; **not run** against a Supabase stack |
+| Playwright `@live` (57 tests: sign-in, booking, cleaner accept/decline, reviews, admin aal2, console TOTP approve) | **NOT RUN**: no database |
+
+**Before the first deploy**, run `npm run test:db` and the `@live` suite against your development project with test accounts (`E2E_*` variables, never committed). Do not open sign-up or import the Netlify projects until both pass. Migrations `…0300_marketplace_rpc.sql` and `…0400_admin_rpc.sql` have not yet been applied to any hosted project.
+
 ## Deploying: two Netlify projects from one repository
 
 Both projects use the same repository and branch `main`. The customer site and the console are **separate Netlify projects** in the same team, each with its own environment variables, Blobs and rate-limit rules (D-012).
