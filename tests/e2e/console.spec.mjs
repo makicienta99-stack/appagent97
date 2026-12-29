@@ -5,7 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test as base, expect } from '@playwright/test';
 import { CONSOLE_URL, ACCOUNTS, missing } from '../helpers/env.mjs';
 import { cen } from '../helpers/i18n.mjs';
-import { totp } from '../helpers/totp.mjs';
+import { totp, freshTotp } from '../helpers/totp.mjs';
 import { agentsFixture } from '../helpers/console-stubs.mjs';
 
 const test = base.extend({ baseURL: CONSOLE_URL });
@@ -23,9 +23,9 @@ async function consoleSignIn(page, path = '/') {
   await page.getByRole('button', { name: cen('console.signin.cta'), exact: true }).click();
   const code = page.getByLabel(cen('console.mfa.code'));
   await code.waitFor({ timeout: 15_000 });
-  await code.fill(totp(a.totpSecret));
+  await code.fill(await freshTotp(a.totpSecret));
   await page.getByRole('button', { name: cen('console.mfa.verify.cta') }).click();
-  await expect(page.getByRole('heading', { level: 1, name: cen('console.agents.title') })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { level: 1, name: path.startsWith('/proposals') ? cen('console.proposals.title') : cen('console.agents.title') })).toBeVisible({ timeout: 15_000 });
 }
 const live = () => test.skip(!ACCOUNTS.console, `SKIPPED @live: set ${missing('console')}`);
 
@@ -66,6 +66,7 @@ test.describe('sign-in screen (no session)', () => {
 });
 
 test.describe('signed in as the console account (real Supabase Auth + TOTP)', () => {
+  test.describe.configure({ timeout: 120_000 }); // a TOTP code is single-use: a worker may wait for the next 30 s step
   test.beforeEach(live);
 
   test('@live real sign-in with a TOTP code lists all 13 agents from the real /api/agents', async ({ page }) => {
@@ -74,11 +75,27 @@ test.describe('signed in as the console account (real Supabase Auth + TOTP)', ()
     expect(await axe(page)).toEqual([]);
   });
 
-  test('@live real approve: the TOTP step-up is enforced by the real server', async ({ page }) => {
+  test('@live real approve: with the real guard and TOTP sign-in, Approve fails closed and nothing reaches GitHub or Claude', async ({ page, request }) => {
+    // Needs the local Functions harness (E2E_CONSOLE_FUNCTIONS=1): its in-memory store holds ONE seeded proposal that passed
+    // security + QA, GITHUB_* and ANTHROPIC_* are unset, and every non-Supabase host is refused and recorded.
+    test.skip(!process.env.E2E_CONSOLE_FUNCTIONS, 'SKIPPED @live: set E2E_CONSOLE_FUNCTIONS=1 (local console Functions harness)');
     await consoleSignIn(page, '/proposals');
-    // Needs a real pending proposal that passed security + QA; absent on a fresh project.
-    const approve = page.getByRole('button', { name: cen('console.approve.cta') });
-    test.skip(!(await approve.count()), 'SKIPPED @live: no pending proposal on the real server');
-    await expect(approve).toHaveAttribute('aria-disabled', /true|false/);
+    await expect(page.getByRole('heading', { level: 1, name: cen('console.proposals.title') })).toBeVisible();
+    const approve = page.getByRole('button', { name: cen('console.approve.cta'), exact: true });
+    await expect(approve).toHaveAttribute('aria-disabled', 'true'); // nothing selected yet
+    await page.getByLabel(cen('console.proposals.select', { title: 'QA harness note' })).check();
+    await expect(approve).toHaveAttribute('aria-disabled', 'false'); // both reviews PASS on the server
+    await approve.click();
+    const dlg = page.getByRole('dialog');
+    await expect(dlg.getByLabel(cen('console.approve.code.label'))).toBeFocused();
+    await dlg.getByRole('button', { name: cen('console.approve.confirm.cta') }).click();
+    await expect(dlg.getByRole('alert')).toContainText(cen('console.mfa.error.code')); // no code: refused in the browser
+    await dlg.getByLabel(cen('console.approve.code.label')).fill(totp(ACCOUNTS.console.totpSecret));
+    await dlg.getByRole('button', { name: cen('console.approve.confirm.cta') }).click();
+    // The real server has no GitHub configuration, so it refuses (503 not_configured) before verifying the code or committing.
+    await expect(dlg.getByRole('alert')).toContainText(cen('console.error.unavailable'));
+    await expect(dlg.getByText(cen('console.approve.success.title'))).toHaveCount(0);
+    const outbound = await (await request.get('/__harness/outbound')).json();
+    expect(outbound, 'no call left the machine except to Supabase').toEqual([]);
   });
 });
