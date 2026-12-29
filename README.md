@@ -95,19 +95,29 @@ Playwright, axe, pgTAP and Lighthouse run in GitHub Actions on push to `main`, w
 
 ### Test status of this release (CleanConnect SF first build)
 
-Status on the development branch. This release is **not yet on `main`**: the database-backed tests could not run because the development database refused connections during QA, and the leader chose to wait for them.
+All of the results below are from a hosted **development** Supabase project with the five migrations applied (D-020) and four QA accounts (customer, cleaner, admin with TOTP, console super_admin with TOTP). No production project exists yet.
 
 | Suite | Result |
 |---|---|
 | Customer unit tests (vitest) | 277 passed, 0 failed |
 | Console unit tests (vitest) | 295 passed, 0 failed |
 | Lint | 0 errors |
-| Playwright, non-`@live`, iPhone 15 / Pixel 7 / desktop (Chromium), axe included | 350 passed, 0 failed, 4 skipped (desktop-only keyboard tests) |
+| Playwright, full suite including `@live`, iPhone 15 / Pixel 7 / desktop (Chromium emulation), axe included | 404 passed, 0 failed, 7 skipped |
 | Console signed-in screens, backend stubbed | 66 of 66 (included above) |
-| pgTAP (`supabase/tests/`, 5 files) | 498 passed on a local Postgres 16 during development; **not run** against a Supabase stack |
-| Playwright `@live` (57 tests: sign-in, booking, cleaner accept/decline, reviews, admin aal2, console TOTP approve) | **NOT RUN**: no database |
+| pgTAP (`supabase/tests/`, 5 files) on the hosted dev project | 498 of 498 passed |
 
-**Before the first deploy**, run `npm run test:db` and the `@live` suite against your development project with test accounts (`E2E_*` variables, never committed). Do not open sign-up or import the Netlify projects until both pass. Migrations `…0300_marketplace_rpc.sql` and `…0400_admin_rpc.sql` have not yet been applied to any hosted project.
+**The 7 skipped tests:**
+- 4 are desktop-only keyboard tests, skipped on the two phone profiles by design.
+- 3 are review tests. The review flow ran once and the review was submitted. Its follow-up checks need a fresh completed booking.
+
+**Not yet exercised:**
+- Real Safari/WebKit, because only Chromium emulation was available.
+- The server-side TOTP check inside the console's Approve. Without GitHub configuration the Function answers `503 not_configured` before it verifies the code, and nothing reaches GitHub or Claude.
+
+**Notes for running the tests:**
+- `roles_admin`, `marketplace_rls` and `booking_rpc` assume an empty database. On a project that holds data, run them inside a transaction that first clears the rows and always rolls back, or use an empty project.
+- Before the first production deploy, run `npm run test:db` and the `@live` suite again, against your production-like project, with test accounts in `E2E_*` variables (never committed).
+- Keep sign-up closed until email-code login and SMTP are done.
 
 ## Deploying: two Netlify projects from one repository
 

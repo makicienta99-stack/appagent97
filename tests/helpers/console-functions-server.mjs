@@ -65,8 +65,11 @@ deps.fetch = async (input, init) => {
 };
 // supabase-js inside the guard uses global fetch unless handed one; keep it limited to Supabase too.
 globalThis.fetch = (input, init) => {
-  const host = new URL(typeof input === 'string' ? input : input.url ?? String(input)).host;
-  if (host === SUPA_HOST || host === 'localhost' || host.startsWith('127.')) return realFetch(input, init);
+  const url = new URL(typeof input === 'string' ? input : input.url ?? String(input));
+  const host = url.host;
+  // F50: only real loopback (localhost or a 127.x.y.z address), never a name that merely starts with "127."
+  const loopback = url.hostname === 'localhost' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(url.hostname);
+  if (host === SUPA_HOST || loopback) return realFetch(input, init);
   outbound.push(host);
   return Promise.reject(new TypeError('blocked by the test harness'));
 };
