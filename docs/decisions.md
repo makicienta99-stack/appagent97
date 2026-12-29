@@ -366,6 +366,13 @@ Decisions made by the project leader. Each entry records what we chose, the reas
   - Roles above `cleaner` are set by hand SQL in this session, exactly as the README tells the leader to do (D-016); never through a migration or seed.
   - Agents (Rafael, Alma) still cannot apply migrations: their Supabase write tools stay disabled.
 - **Why:** the local Supabase stack can't run in the build container (image pulls blocked), and QA must test auth, booking and the console against a real backend.
+- **Amendment (2026-12-29, leader's choice "Use appagent97 project"):** the first development project's database refused every login through the connector (`28P01`, also for the read-only role, after a password reset and reconnects), with no failed attempts in its own logs. The leader chose their second, paused development project instead. The orchestrator:
+  - restored that project;
+  - removed an earlier empty scaffold there (`public.profiles` with 0 rows, its `on_auth_user_created` trigger and `private.handle_new_user()`; 0 auth users);
+  - enabled `pg_cron`, then applied `20261210120000` → `20261210120400` and verified them;
+  - created the four QA accounts with roles set by hand in SQL, and enrolled TOTP for the admin and console accounts through the real Auth API.
+
+  The same limits apply. The first project still has `0000`–`0200` applied and is otherwise untouched.
 
 ---
 
